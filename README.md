@@ -9,9 +9,7 @@
 SDL2 Audio, ввод Joy-Con/Pro Controller/сенсорного экрана, экранная диагностика
 и логирование в файл на SD-карте.
 
-Протокол реализован библиотекой [ihslib](https://github.com/mariotaku/ihslib),
-вендоренной в `third_party/ihslib/` вместе с `protobuf-c`. Сборка выполняется
-обычным `Makefile`, CMake не требуется.
+Сборка выполняется обычным `Makefile`, CMake не требуется.
 
 ## Архитектура
 

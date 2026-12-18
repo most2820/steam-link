@@ -50,6 +50,11 @@ bool sl_system_init(void) {
 #endif
     return true;
 }
+bool sl_system_relaunch(const char *path) {
+    if (!path || !path[0] || !envHasNextLoad())
+        return false;
+    return R_SUCCEEDED(envSetNextLoad(path, path));
+}
 bool sl_system_running(void) {
     bool running = appletMainLoop();
     atomic_store(&docked, appletGetOperationMode() == AppletOperationMode_Console);

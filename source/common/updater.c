@@ -51,6 +51,8 @@ struct sl_updater {
     bool status_dirty;
 
     bool install_requested;
+    bool route_discard;
+    char route_location[4096];
     atomic_uint dns_handle;
 };
 
@@ -327,6 +329,8 @@ static size_t mem_receive(char *ptr, size_t size, size_t nmemb, void *context) {
     if (size && nmemb > SIZE_MAX / size)
         return 0;
     size_t bytes = size * nmemb;
+    if (sink->owner->route_discard)
+        return bytes;
     if (!bytes || sink->size > sink->limit || bytes > sink->limit - sink->size)
         return 0;
     unsigned char *grown = realloc(sink->data, sink->size + bytes);
@@ -345,6 +349,8 @@ static size_t fd_receive(char *ptr, size_t size, size_t nmemb, void *context) {
     if (size && nmemb > SIZE_MAX / size)
         return 0;
     size_t bytes = size * nmemb;
+    if (sink->owner->route_discard)
+        return bytes;
     if (!bytes || (sink->limit && (sink->written > sink->limit ||
                                    bytes > sink->limit - sink->written)))
         return 0;
@@ -368,6 +374,56 @@ static size_t fd_receive(char *ptr, size_t size, size_t nmemb, void *context) {
     return bytes;
 }
 
+static bool ascii_prefix(const char *text, size_t len, const char *prefix) {
+    size_t n = strlen(prefix);
+    if (len < n)
+        return false;
+    for (size_t i = 0; i < n; ++i) {
+        unsigned char a = (unsigned char)text[i];
+        unsigned char b = (unsigned char)prefix[i];
+        if (a >= 'A' && a <= 'Z')
+            a = (unsigned char)(a - 'A' + 'a');
+        if (b >= 'A' && b <= 'Z')
+            b = (unsigned char)(b - 'A' + 'a');
+        if (a != b)
+            return false;
+    }
+    return true;
+}
+static size_t route_header(char *ptr, size_t size, size_t nmemb, void *context) {
+    sl_updater *u = context;
+    if (!u || (size && nmemb > SIZE_MAX / size))
+        return 0;
+    size_t bytes = size * nmemb;
+    size_t len = bytes;
+    while (len && (ptr[len - 1] == '\r' || ptr[len - 1] == '\n'))
+        --len;
+    if (ascii_prefix(ptr, len, "HTTP/")) {
+        size_t p = 5;
+        while (p < len && ptr[p] != ' ')
+            ++p;
+        while (p < len && ptr[p] == ' ')
+            ++p;
+        if (p + 3 <= len && ptr[p] >= '1' && ptr[p] <= '5' &&
+            ptr[p + 1] >= '0' && ptr[p + 1] <= '9' &&
+            ptr[p + 2] >= '0' && ptr[p + 2] <= '9') {
+            long code = (ptr[p] - '0') * 100L + (ptr[p + 1] - '0') * 10L + (ptr[p + 2] - '0');
+            u->route_discard = code >= 300 && code < 400;
+            u->route_location[0] = '\0';
+        }
+    } else if (ascii_prefix(ptr, len, "Location:")) {
+        size_t p = 9;
+        while (p < len && (ptr[p] == ' ' || ptr[p] == '\t'))
+            ++p;
+        size_t n = len - p;
+        if (n && n < sizeof(u->route_location)) {
+            memcpy(u->route_location, ptr + p, n);
+            u->route_location[n] = '\0';
+        } else
+            u->route_location[0] = '\0';
+    }
+    return bytes;
+}
 static int progress_cb(void *context, curl_off_t dltotal, curl_off_t dlnow, curl_off_t ultotal,
                        curl_off_t ulnow) {
     (void)dltotal;
@@ -396,6 +452,8 @@ static CURL *curl_handle(const char *url, sl_updater *u, long timeout_ms) {
     curl_easy_setopt(c, CURLOPT_REDIR_PROTOCOLS, (long)CURLPROTO_HTTPS);
 #endif
     curl_easy_setopt(c, CURLOPT_USERAGENT, UPDATE_USER_AGENT);
+    curl_easy_setopt(c, CURLOPT_HEADERFUNCTION, route_header);
+    curl_easy_setopt(c, CURLOPT_HEADERDATA, u);
     curl_easy_setopt(c, CURLOPT_NOPROGRESS, 0L);
     curl_easy_setopt(c, CURLOPT_XFERINFOFUNCTION, progress_cb);
     curl_easy_setopt(c, CURLOPT_XFERINFODATA, u);
@@ -428,6 +486,8 @@ static CURLcode perform_route(sl_updater *u, CURL *c, const char *url, long time
             return CURLE_ABORTED_BY_CALLBACK;
         if (!https_url(target) || curl_easy_setopt(c, CURLOPT_URL, target) != CURLE_OK)
             return CURLE_URL_MALFORMAT;
+        u->route_discard = true;
+        u->route_location[0] = '\0';
         uint32_t handle = sl_system_dns_begin();
         atomic_store(&u->dns_handle, handle);
         if (atomic_load(&u->stop))
@@ -443,13 +503,31 @@ static CURLcode perform_route(sl_updater *u, CURL *c, const char *url, long time
             return CURLE_GOT_NOTHING;
         if (code != 301 && code != 302 && code != 303 && code != 307 && code != 308)
             return CURLE_OK;
-        char *location = NULL;
-        if (curl_easy_getinfo(c, CURLINFO_REDIRECT_URL, &location) != CURLE_OK ||
-            !https_url(location) || strlen(location) >= sizeof(target))
+        const char *location = u->route_location[0] ? u->route_location : NULL;
+        if (!location) {
+            char *from_curl = NULL;
+            if (curl_easy_getinfo(c, CURLINFO_REDIRECT_URL, &from_curl) == CURLE_OK)
+                location = from_curl;
+        }
+        if (!https_url(location) || strlen(location) >= sizeof(target))
             return CURLE_URL_MALFORMAT;
         strcpy(target, location);
     }
     return CURLE_TOO_MANY_REDIRECTS;
+}
+
+static CURLcode perform_route_native(sl_updater *u, CURL *c, const char *url, long timeout_ms) {
+    if (atomic_load(&u->stop))
+        return CURLE_ABORTED_BY_CALLBACK;
+    if (!https_url(url) || curl_easy_setopt(c, CURLOPT_URL, url) != CURLE_OK ||
+        curl_easy_setopt(c, CURLOPT_FOLLOWLOCATION, 1L) != CURLE_OK ||
+        curl_easy_setopt(c, CURLOPT_MAXREDIRS, 8L) != CURLE_OK ||
+        curl_easy_setopt(c, CURLOPT_TIMEOUT_MS, timeout_ms) != CURLE_OK ||
+        curl_easy_setopt(c, CURLOPT_RESOLVE, NULL) != CURLE_OK)
+        return CURLE_URL_MALFORMAT;
+    u->route_discard = true;
+    u->route_location[0] = '\0';
+    return curl_easy_perform(c);
 }
 
 static bool fetch_https(sl_updater *u, const char *url, size_t limit, unsigned char **data,
@@ -468,6 +546,14 @@ static bool fetch_https(sl_updater *u, const char *url, size_t limit, unsigned c
         CURLcode result = perform_route(u, c, url, API_TIMEOUT_MS);
         long code = 0;
         curl_easy_getinfo(c, CURLINFO_RESPONSE_CODE, &code);
+        if ((result != CURLE_OK || code != 200) && !atomic_load(&u->stop)) {
+            free(sink.data);
+            sink.data = NULL;
+            sink.size = 0;
+            result = perform_route_native(u, c, url, API_TIMEOUT_MS);
+            code = 0;
+            curl_easy_getinfo(c, CURLINFO_RESPONSE_CODE, &code);
+        }
         curl_easy_cleanup(c);
         if (result == CURLE_OK && code == 200 && sink.data && sink.size &&
             !atomic_load(&u->stop)) {
@@ -498,6 +584,16 @@ static bool download_https_to_fd(sl_updater *u, const char *url, uint64_t limit,
         CURLcode result = perform_route(u, c, url, DOWNLOAD_TIMEOUT_MS);
         long code = 0;
         curl_easy_getinfo(c, CURLINFO_RESPONSE_CODE, &code);
+        if ((result != CURLE_OK || code != 200) && !atomic_load(&u->stop)) {
+            if (ftruncate(fd, 0) != 0 || lseek(fd, 0, SEEK_SET) < 0) {
+                curl_easy_cleanup(c);
+                return false;
+            }
+            sink.written = 0;
+            result = perform_route_native(u, c, url, DOWNLOAD_TIMEOUT_MS);
+            code = 0;
+            curl_easy_getinfo(c, CURLINFO_RESPONSE_CODE, &code);
+        }
         curl_easy_cleanup(c);
         if (result == CURLE_OK && code == 200 && sink.written > 0 && !atomic_load(&u->stop))
             return true;
@@ -790,8 +886,9 @@ static void *worker(void *context) {
         if (atomic_load(&u->stop))
             return worker_finish(u);
         if (error == SL_UPDATE_OK) {
+            atomic_store_explicit(&u->finished, true, memory_order_release);
             set_status(u, SL_UPDATE_INSTALLED, SL_UPDATE_OK);
-            return worker_finish(u);
+            return NULL;
         }
         set_status(u, SL_UPDATE_FAILED, error);
 

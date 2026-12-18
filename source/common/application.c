@@ -126,6 +126,8 @@ static void update_events(application *a) {
         char text[192];
         snprintf(text, sizeof(text), sl_tr(SL_T_UPDATE_DONE), s.version);
         update_result(a, true, text);
+        if (sl_system_relaunch(SL_SHORTCUT_PATH))
+            sl_ui_action(&a->ui, SL_FINISH_UPDATE, 0);
     } else if (s.state == SL_UPDATE_FAILED) {
         update_result(a, false,
                       sl_tr(s.error == SL_UPDATE_ERROR_VERIFY  ? SL_T_UPDATE_FAILED_VERIFY

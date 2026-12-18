@@ -9,6 +9,8 @@ bool sl_system_running(void);
 /* Cached operation mode, safe to read on the runtime worker; no IPC. */
 bool sl_system_docked(void);
 void sl_system_shutdown(void);
+/* Arrange for the installed NRO to start again after a clean exit. */
+bool sl_system_relaunch(const char *path);
 bool sl_system_random(void *data, size_t size);
 const char *sl_system_data_dir(void);
 /* Font memory remains valid until shutdown; desktop returns a filename. */

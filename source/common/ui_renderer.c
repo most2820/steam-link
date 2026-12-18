@@ -1121,6 +1121,7 @@ static bool settings_page(const sl_ui_model *m) {
     case SL_BANDWIDTH:
     case SL_LANGUAGE:
     case SL_GUIDE_KEY:
+    case SL_MENU:
         return true;
     default:
         return false;

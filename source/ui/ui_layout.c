@@ -78,6 +78,7 @@ static bool settings_page(const sl_ui_model *m) {
     case SL_BANDWIDTH:
     case SL_LANGUAGE:
     case SL_GUIDE_KEY:
+    case SL_MENU:
         return true;
     default:
         return false;
@@ -209,8 +210,7 @@ void sl_ui_layout(sl_ui_model *m) {
                       : m->network_test.recommendation == 2 ? SL_T_TEST_RECOMMEND_ENHANCED
                                                             : SL_T_TEST_KEEP_SETTINGS);
             text(l, 320, 362, 26, description);
-            row(l, 3, sl_tr(m->network_test.recommendation ? SL_T_TEST_APPLY : SL_T_TEST_CONTINUE),
-                SL_TEST_DECIDE, 1);
+            row(l, 3, sl_tr(SL_T_TEST_SAVE_EXIT), SL_TEST_DECIDE, 0);
             break;
         }
         case SL_SHORTCUT:

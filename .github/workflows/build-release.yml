@@ -86,11 +86,16 @@ jobs:
           export DEVKITPRO=/opt/devkitpro
           make -j"$(nproc)" VERSION="${{ needs.version.outputs.value }}"
 
+      - name: Generate checksum
+        run: sha256sum steam-link.nro > SHA256SUMS.txt
+
       - name: Upload NRO artifact
         uses: actions/upload-artifact@v4
         with:
           name: steam-link-nro
-          path: steam-link.nro
+          path: |
+            steam-link.nro
+            SHA256SUMS.txt
           if-no-files-found: error
 
   release:
@@ -113,6 +118,8 @@ jobs:
             Steam Link ${{ needs.version.outputs.value }}
 
             Коммит: ${{ github.sha }}
-          files: steam-link.nro
+          files: |
+            steam-link.nro
+            SHA256SUMS.txt
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

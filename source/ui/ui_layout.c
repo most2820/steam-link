@@ -301,6 +301,7 @@ void sl_ui_layout(sl_ui_model *m) {
             value_row(l, 1, sl_tr(SL_T_GUIDE_KEY), SL_OPEN_GUIDE_KEY,
                       sl_tr(m->guide_key == SL_GUIDE_KEY_CAPTURE ? SL_T_GUIDE_KEY_CAPTURE
                                                                : SL_T_GUIDE_KEY_OFF));
+            row(l, 2, sl_tr(SL_T_UPDATE_CHECK), SL_UPDATE_CHECK, 0);
             break;
         case SL_GUIDE_KEY:
             strcpy(l->title, sl_tr(SL_T_GUIDE_KEY));

@@ -3,7 +3,6 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/* Auto-update is disabled in this LAN build. */
 #define SL_UPDATE_MAX_TARGETS 2
 
 typedef struct sl_update_release {

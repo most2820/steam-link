@@ -1,8 +1,7 @@
 /* Stubs for subsystems excluded from this LAN build:
- * cloud remote connection, auto-updater, HOME-menu shortcut installer.
+ * cloud remote connection and HOME-menu shortcut installer.
  * The runtime guards every cloud use with a NULL connection pointer. */
 #include "remote_connection.h"
-#include "updater.h"
 #include "platform/shortcut.h"
 
 #include <stddef.h>
@@ -132,29 +131,6 @@ bool sl_remote_send_signal(sl_remote *remote, uint64_t steam_id, const uint8_t *
     (void) size;
     return false;
 }
-
-sl_updater *sl_updater_create(const char *current_version, const char *const *targets,
-                              int target_count, sl_update_fetch_fn fetch,
-                              sl_update_download_fn download, void *context) {
-    (void) current_version;
-    (void) targets;
-    (void) target_count;
-    (void) fetch;
-    (void) download;
-    (void) context;
-    return NULL;
-}
-
-bool sl_updater_poll(sl_updater *updater, sl_update_status *out) {
-    (void) updater;
-    (void) out;
-    return false;
-}
-
-bool sl_updater_install(sl_updater *updater) { (void) updater; return false; }
-void sl_updater_request_stop(sl_updater *updater) { (void) updater; }
-bool sl_updater_finished(sl_updater *updater) { (void) updater; return true; }
-void sl_updater_destroy(sl_updater *updater) { (void) updater; }
 
 void sl_shortcut_source(int argc, char **argv) { (void) argc; (void) argv; }
 

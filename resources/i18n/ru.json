@@ -10,7 +10,7 @@
   "APPLET_UNSUPPORTED": "Для трансляции нужен полный режим приложения.",
   "APPLY_NEXT_STREAM": "Видео и ввод применятся после переподключения.",
   "APP_SETTINGS": "Приложение",
-  "APP_SETTINGS_HINT": "Язык и кнопка Steam Guide",
+  "APP_SETTINGS_HINT": "Язык, Steam Guide и обновления",
   "APP_TITLE": "Steam Link  v%s",
   "AUDIO_BUFFER": "Буфер звука",
   "AUDIO_MS": "%.0f мс",

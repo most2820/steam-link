@@ -278,7 +278,7 @@ int sl_application_run(int argc, char **argv) {
         sl_stream_settings_preview(&store, sl_system_data_dir());
     sl_ui_init(&a->ui, &store);
     a->ui.resolution = sl_video_settings_load(sl_system_data_dir());
-    a->ui.update_check = false;
+    a->ui.update_check = sl_update_config_load(sl_system_data_dir());
     a->ui.guide_key = sl_special_settings_load(sl_system_data_dir());
     sl_log_start();
     if (!offline)
@@ -323,6 +323,10 @@ int sl_application_run(int argc, char **argv) {
             sl_ui_error(&a->ui, sl_tr(SL_T_NETWORK_START_FAILED));
         else
             sl_runtime_player_focus(a->runtime, sl_events_keyboard_focus());
+    }
+    if (a->ui.update_check && !offline) {
+        const char *targets[1] = { SL_SHORTCUT_PATH };
+        a->updater = sl_updater_create(NSL_SEMANTIC_VERSION, targets, 1, NULL, NULL, NULL);
     }
     if (screenshot)
         sl_gfx_request_readback(sl_media_gfx());

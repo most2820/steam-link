@@ -10,7 +10,7 @@
   "APPLET_UNSUPPORTED": "Streaming needs full application mode.",
   "APPLY_NEXT_STREAM": "Video and input changes apply after reconnecting.",
   "APP_SETTINGS": "Application",
-  "APP_SETTINGS_HINT": "Language and Steam Guide button",
+  "APP_SETTINGS_HINT": "Language, Steam Guide and updates",
   "APP_TITLE": "Steam Link  v%s",
   "AUDIO_BUFFER": "Audio buffer",
   "AUDIO_MS": "%.0f ms",

@@ -24,13 +24,6 @@ SDL2 Audio, ввод Joy-Con/Pro Controller/сенсорного экрана, �
 - `source/i18n/` — плоский JSON-переводчик с fallback на английский и ключ.
 - `source/app/` — `Application` (жизненный цикл, поток событий) и `Config`.
 
-Все ресурсы (`resources/font.ttf`, `resources/icon/icon.jpg`,
-`resources/i18n/en.json`, `ru.json`) встроены в `.nro` (`source/platform/font_data.S`).
-Отдельная папка `resources` на SD-карте не нужна: локали en/ru, шрифт и иконка
-всегда берутся из `.nro` (внешние `font.ttf`/`icon.jpg` рядом с `.nro` при
-наличии имеют приоритет). Конфиг и лог хранятся в `sdmc:/switch/steam-link/`
-(единая константа в `source/platform/paths.hpp`).
-
 ## Требования
 
 - Ubuntu 20.04+ / Debian 11+ (или другая ОС с devkitPro).

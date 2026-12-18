@@ -422,10 +422,9 @@ void sl_ui_layout(sl_ui_model *m) {
             break;
         }
         if (m->page != SL_STOPPING && m->page != SL_INSTALLING && m->page != SL_UPDATING &&
-            m->page != SL_CLOSING)
+            m->page != SL_CLOSING && m->page != SL_NETWORK_RESULT)
             button(l, 9, 320, 596, 640, 64,
-                   m->page == SL_NETWORK_RESULT ? sl_tr(SL_T_TEST_KEEP)
-                   : m->page == SL_CONNECTING || m->page == SL_PAIRING || m->page == SL_SAVING
+                   m->page == SL_CONNECTING || m->page == SL_PAIRING || m->page == SL_SAVING
                        ? sl_tr(SL_T_CANCEL_KEY)
                        : sl_tr(SL_T_BACK_KEY),
                    SL_BACK, 0, false);

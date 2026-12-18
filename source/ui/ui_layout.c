@@ -210,7 +210,7 @@ void sl_ui_layout(sl_ui_model *m) {
                       : m->network_test.recommendation == 2 ? SL_T_TEST_RECOMMEND_ENHANCED
                                                             : SL_T_TEST_KEEP_SETTINGS);
             text(l, 320, 362, 26, description);
-            button(l, 103, 320, 536, 640, 72, sl_tr(SL_T_TEST_SAVE_EXIT), SL_TEST_DECIDE, 0,
+            button(l, 103, 440, 536, 400, 64, sl_tr(SL_T_TEST_SAVE_EXIT), SL_TEST_DECIDE, 0,
                    true);
             break;
         }

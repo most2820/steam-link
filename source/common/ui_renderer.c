@@ -1307,6 +1307,9 @@ static void network_result_cards(sl_ui_renderer *r, const sl_ui_model *m,
     const char *labels[] = {first, second, description};
     sl_gfx_color tints[] = {accent, violet, rec};
     for (int i = 0; i < 3; ++i) {
+        rounded(r->renderer, (sl_gfx_rect){boxes[i].x - 1, boxes[i].y - 1, boxes[i].w + 2,
+                                           boxes[i].h + 2},
+                15, mix(kSetLine, kSetCard, .45f));
         rounded(r->renderer, boxes[i], 14, i == 2 ? mix(kSetCard, rec, .14f) : kSetCard);
         rounded(r->renderer, (sl_gfx_rect){boxes[i].x + 22, boxes[i].y + 24, 6, 40}, 3,
                 tints[i]);
@@ -1318,14 +1321,16 @@ static void network_result_cards(sl_ui_renderer *r, const sl_ui_model *m,
 static void network_result_control(sl_ui_renderer *r, const sl_control *c, bool focused) {
     sl_gfx_rect box = {c->x, c->y, c->w, c->h};
     if (focused)
-        rounded(r->renderer, (sl_gfx_rect){box.x - 3, box.y - 3, box.w + 6, box.h + 6}, 19, fg);
-    rounded(r->renderer, box, 16, focused ? mix(accent, fg, .12f) : accent);
+        rounded(r->renderer, (sl_gfx_rect){box.x - 3, box.y - 3, box.w + 6, box.h + 6}, 21,
+                accent);
+    rounded(r->renderer, box, 18, focused ? fg : mix(fg, panel, .15f));
     int text_w = text_width(r, c->label, 30);
-    int group = text_w + 48;
+    int group = text_w + 46;
     int x = box.x + (box.w - group) / 2;
     badge(r, "A", x, box.y + (box.h - 34) / 2, bg);
-    draw_text(r, c->label, x + 48,
-              centered_y(r, c->label, 30, box.y, box.h, text_w + 2), text_w + 2, box.h, 30, bg);
+    sl_gfx_color ink = focused ? bg : muted;
+    draw_text(r, c->label, x + 46,
+              centered_y(r, c->label, 30, box.y, box.h, text_w + 2), text_w + 2, box.h, 30, ink);
 }
 static void settings_header(sl_ui_renderer *r, const sl_ui_model *m, const sl_layout *l) {
     draw_text(r, l->title, l->panel_x + 48, 42, l->panel_w - 320, 62, 44, fg);
@@ -1418,8 +1423,10 @@ static void draw_scene(sl_ui_renderer *r, const sl_ui_model *m, const sl_debug_s
         float travel = phase < .5f ? phase * 2 : 2 - phase * 2;
         rounded(r->renderer, (sl_gfx_rect){532 + (int)(156 * travel), bar_y, 60, 3}, 1, accent);
     }
-    if (m->page == SL_NETWORK_RESULT)
+    if (m->page == SL_NETWORK_RESULT) {
+        rect(r->renderer, (sl_gfx_rect){l->panel_x + 48, 194, l->panel_w - 96, 1}, kSetLine);
         network_result_cards(r, m, l);
+    }
     for (int i = 0; i < (settings_page(m) || m->page == SL_NETWORK_RESULT ? 0 : l->label_count);
          ++i) {
         const sl_label *t = &l->labels[i];

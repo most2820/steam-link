@@ -1259,13 +1259,10 @@ static bool settings_control(sl_ui_renderer *ur, const sl_ui_model *m, const sl_
     rounded(r, (sl_gfx_rect){box.x + 18, tile_y, 56, 56}, 14, mix(kSetCard, role, .22f));
     action_icon(r, c->action, box.x + 30, tile_y + 12, role);
     sl_gfx_color ink = c->disabled ? muted : fg;
-    int right = 54;
+    int right = 44;
     if (c->value[0]) {
-        int vw = text_width(ur, c->value, 24);
-        int vx = box.x + box.w - 68 - vw;
-        draw_text(ur, c->value, vx, centered_y(ur, c->value, 24, box.y, box.h, vw + 4), vw + 4,
-                  box.h, 24, muted);
-        right = box.w - (vx - box.x) + 16;
+        if (c->kind == SL_CONTROL_SUBMENU || c->action == SL_OPEN_SHORTCUT)
+            chevron(r, box.x + box.w - 34, box.y + box.h / 2, focused ? accent : muted);
     } else if (c->kind == SL_CONTROL_TOGGLE) {
         bool enabled = c->action == SL_FEC            ? m->store.unreliable_fec
                        : c->action == SL_HEVC          ? m->store.enable_hevc
@@ -1281,11 +1278,16 @@ static bool settings_control(sl_ui_renderer *ur, const sl_ui_model *m, const sl_
         chevron(r, box.x + box.w - 34, box.y + box.h / 2, focused ? accent : muted);
     }
     int label_x = box.x + 92;
-    int label_w = box.w - 92 - 26 - right;
+    int label_w = box.w - 92 - 12 - right;
     if (label_w < 80)
         label_w = box.w - 116;
-    draw_text(ur, c->label, label_x, centered_y(ur, c->label, 30, box.y, box.h, label_w), label_w,
-              box.h, 30, ink);
+    if (c->value[0]) {
+        draw_text(ur, c->label, label_x, box.y + 12, label_w, 38, 28, ink);
+        draw_text(ur, c->value, label_x, box.y + 54, label_w, 34, 24, muted);
+    } else {
+        draw_text(ur, c->label, label_x,
+                  centered_y(ur, c->label, 30, box.y, box.h, label_w), label_w, box.h, 30, ink);
+    }
     return true;
 }
 static void network_result_cards(sl_ui_renderer *r, const sl_ui_model *m,

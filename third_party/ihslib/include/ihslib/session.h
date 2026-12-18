@@ -196,7 +196,8 @@ bool IHS_SessionSetDatagramTransport(IHS_Session *session,
  * localOnly suppresses transmission; otherwise 99 is sent only while streaming.
  * A send failure does not roll back the local replacement. */
 bool IHS_SessionSetStreamingClientConfig(IHS_Session *session, const uint8_t *wire, size_t size,
-                                         bool localOnly);
+                                          bool localOnly);
+bool IHS_SessionSendStreamingClientConfig(IHS_Session *session, const uint8_t *wire, size_t size);
 /** Return required serialized size. Write only when capacity is sufficient;
  * zero is a valid empty/default config. Caller owns the destination. */
 size_t IHS_SessionGetStreamingClientConfig(IHS_Session *session, uint8_t *wire, size_t capacity);

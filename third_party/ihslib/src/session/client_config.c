@@ -133,13 +133,31 @@ bool IHS_SessionClientConfigApply(IHS_Session *s, const CStreamingClientConfig *
 }
 
 bool IHS_SessionSetStreamingClientConfig(IHS_Session *s, const uint8_t *wire, size_t size,
-                                         bool localOnly) {
+                                          bool localOnly) {
     if (!s || (!wire && size))
         return false;
     CStreamingClientConfig *config = cstreaming_client_config__unpack(NULL, size, wire);
     if (!config)
         return false;
     bool result = IHS_SessionClientConfigApply(s, config, localOnly);
+    cstreaming_client_config__free_unpacked(config, NULL);
+    return result;
+}
+bool IHS_SessionSendStreamingClientConfig(IHS_Session *s, const uint8_t *wire, size_t size) {
+    if (!s || (!wire && size))
+        return false;
+    CStreamingClientConfig *config = cstreaming_client_config__unpack(NULL, size, wire);
+    if (!config)
+        return false;
+    IHS_BaseLock(&s->base);
+    bool result = IHS_SessionStreaming(s);
+    if (result) {
+        CSetStreamingClientConfig message = CSET_STREAMING_CLIENT_CONFIG__INIT;
+        message.config = config;
+        result = IHS_SessionSendControlMessage(s, k_EStreamControlSetStreamingClientConfig,
+                                               (const ProtobufCMessage *)&message);
+    }
+    IHS_BaseUnlock(&s->base);
     cstreaming_client_config__free_unpacked(config, NULL);
     return result;
 }

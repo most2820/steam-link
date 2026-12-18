@@ -11,10 +11,10 @@
 #include "platform/shortcut.h"
 #include "platform/system.h"
 #include "remote_connection.h"
+#include "session/session_pri.h"
 #if NSL_DIAGNOSTICS
 #include "endianness.h"
 #include "remote_wire.h"
-#include "session/session_pri.h"
 #include "platform/rumble.h"
 #endif
 #include "host_directory.h"
@@ -68,6 +68,13 @@ typedef struct {
     int received_result;
 } sl_control_diagnostics;
 #endif
+typedef struct {
+    uint64_t session_id, next_probe_at, last_change_at, stable_since;
+    uint32_t base_kbps, kbps;
+    bool base_fec, fec, enabled, active, sent;
+    unsigned step, stable_windows;
+    uint64_t prev_nacks, prev_retries, prev_failures;
+} sl_adaptive;
 struct sl_runtime {
     pthread_t worker;
     atomic_bool exit_requested, worker_finished;
@@ -90,6 +97,7 @@ struct sl_runtime {
     sl_auth_store store, save;
     uint64_t credential_revision, save_credential_revision; /* UI snapshot fence, not wire state. */
     sl_stream_settings settings;
+    sl_adaptive adaptive;
     sl_stream_preferences settings_view;
     uint64_t settings_view_revision;
     bool settings_view_ready;
@@ -1021,6 +1029,206 @@ static void sync_stream_settings(sl_runtime *r, bool refresh) {
     r->settings_view_ready = true;
     pthread_mutex_unlock(&r->lock);
     sl_media_set_audio_buffer(r->store.audio_buffer);
+}
+enum { ADAPTIVE_PROBE_MS = 1000, ADAPTIVE_COOLDOWN_MS = 3000, ADAPTIVE_STABLE_WINDOWS = 3,
+       ADAPTIVE_LADDER_LEN = 6 };
+static const unsigned adaptive_ladder[ADAPTIVE_LADDER_LEN] = {100, 85, 70, 55, 40, 30};
+static uint64_t adaptive_delta(uint64_t value, uint64_t previous) {
+    return value >= previous ? value - previous : 0;
+}
+static uint32_t adaptive_bitrate(uint32_t base, unsigned step) {
+    if (base == 0 || base == UINT32_MAX || step == 0)
+        return base;
+    if (step >= ADAPTIVE_LADDER_LEN)
+        step = ADAPTIVE_LADDER_LEN - 1;
+    uint64_t kbps = (uint64_t)base * adaptive_ladder[step] / 100;
+    uint64_t floor = base / 3;
+    if (floor < 1000)
+        floor = 1000;
+    if (floor > base)
+        floor = base;
+    if (kbps < floor)
+        kbps = floor;
+    return (uint32_t)kbps;
+}
+static void adaptive_reset(sl_adaptive *a, uint64_t session_id, uint32_t base_kbps, bool base_fec,
+                           bool enabled, uint64_t now) {
+    a->session_id = session_id;
+    a->next_probe_at = now ? now + ADAPTIVE_PROBE_MS : 0;
+    a->last_change_at = 0;
+    a->stable_since = 0;
+    a->base_kbps = base_kbps;
+    a->kbps = base_kbps;
+    a->base_fec = base_fec;
+    a->fec = base_fec;
+    a->enabled = enabled;
+    a->active = false;
+    a->sent = false;
+    a->step = 0;
+    a->stable_windows = 0;
+    a->prev_nacks = 0;
+    a->prev_retries = 0;
+    a->prev_failures = 0;
+}
+static bool adaptive_send(sl_adaptive *a, IHS_Session *session) {
+    size_t needed = IHS_SessionGetStreamingClientConfig(session, NULL, 0);
+    uint8_t *wire = malloc(needed ? needed : 1);
+    if (!wire)
+        return false;
+    size_t size = IHS_SessionGetStreamingClientConfig(session, wire, needed);
+    if (size > needed) {
+        free(wire);
+        return false;
+    }
+    CStreamingClientConfig *config = cstreaming_client_config__unpack(NULL, size, wire);
+    free(wire);
+    if (!config)
+        return false;
+    if (a->kbps != 0 && a->kbps != UINT32_MAX) {
+        config->has_desired_bitrate_kbps = true;
+        config->desired_bitrate_kbps = (int32_t)a->kbps;
+    }
+    config->has_enable_unreliable_fec = true;
+    config->enable_unreliable_fec = a->fec;
+    size_t out_size = cstreaming_client_config__get_packed_size(config);
+    uint8_t *out = malloc(out_size ? out_size : 1);
+    if (!out) {
+        cstreaming_client_config__free_unpacked(config, NULL);
+        return false;
+    }
+    cstreaming_client_config__pack(config, out);
+    bool ok = IHS_SessionSendStreamingClientConfig(session, out, out_size);
+    free(out);
+    cstreaming_client_config__free_unpacked(config, NULL);
+    return ok;
+}
+static bool adaptive_apply(sl_adaptive *a, IHS_Session *session, uint32_t kbps, bool fec,
+                           uint64_t now) {
+    if (a->sent && a->kbps == kbps && a->fec == fec)
+        return true;
+    uint32_t old_kbps = a->kbps;
+    bool old_fec = a->fec, old_sent = a->sent;
+    a->kbps = kbps;
+    a->fec = fec;
+    if (!adaptive_send(a, session)) {
+        a->kbps = old_kbps;
+        a->fec = old_fec;
+        a->sent = old_sent;
+        return false;
+    }
+    a->sent = true;
+    a->active = kbps != a->base_kbps || fec != a->base_fec;
+    a->last_change_at = now;
+    return true;
+}
+static void adaptive_update(sl_runtime *r, uint64_t now) {
+    sl_adaptive *a = &r->adaptive;
+    uint64_t session_id = r->session ? r->session_id : 0;
+    uint32_t base_kbps = r->store.bitrate_kbps;
+    bool base_fec = r->store.unreliable_fec;
+    bool enabled = r->store.adaptive_bitrate;
+    if (a->session_id != session_id) {
+        adaptive_reset(a, session_id, base_kbps, base_fec, enabled, now);
+        sl_stream_settings_set_ignore_receive(&r->settings, false);
+        return;
+    }
+    if (a->base_kbps != base_kbps || a->base_fec != base_fec) {
+        bool was_active = a->active;
+        a->base_kbps = base_kbps;
+        a->base_fec = base_fec;
+        a->enabled = enabled;
+        a->step = 0;
+        a->stable_windows = 0;
+        a->stable_since = 0;
+        if (was_active && r->session && IHS_SessionStreaming(r->session))
+            adaptive_apply(a, r->session, base_kbps, base_fec, now);
+        else {
+            a->kbps = base_kbps;
+            a->fec = base_fec;
+            a->sent = false;
+            a->active = false;
+        }
+        sl_stream_settings_set_ignore_receive(&r->settings, a->active);
+        return;
+    }
+    if (a->enabled != enabled) {
+        a->enabled = enabled;
+        if (!enabled) {
+            if (a->active && r->session && IHS_SessionStreaming(r->session))
+                adaptive_apply(a, r->session, base_kbps, base_fec, now);
+            else {
+                a->kbps = base_kbps;
+                a->fec = base_fec;
+                a->sent = false;
+                a->active = false;
+            }
+        }
+        sl_stream_settings_set_ignore_receive(&r->settings, a->active);
+        return;
+    }
+    if (!enabled || !r->session || !IHS_SessionStreaming(r->session)) {
+        sl_stream_settings_set_ignore_receive(&r->settings, a->active);
+        return;
+    }
+    sl_stream_settings_set_ignore_receive(&r->settings, true);
+    if (!a->next_probe_at)
+        a->next_probe_at = now + ADAPTIVE_PROBE_MS;
+    if (now < a->next_probe_at)
+        return;
+    a->next_probe_at = now + ADAPTIVE_PROBE_MS;
+    IHS_SessionMediaNetworkStats stats;
+    IHS_SessionReliabilityStats reliable;
+    IHS_SessionGetMediaNetworkStats(r->session, &stats);
+    IHS_SessionGetReliabilityStats(r->session, &reliable);
+    uint64_t nacks = adaptive_delta(reliable.reliableNacks, a->prev_nacks);
+    uint64_t retries = adaptive_delta(reliable.reliableRetries, a->prev_retries);
+    uint64_t failures = adaptive_delta(reliable.reliableSendFailures, a->prev_failures);
+    uint64_t bad = nacks + retries + failures * 10;
+    a->prev_nacks = reliable.reliableNacks;
+    a->prev_retries = reliable.reliableRetries;
+    a->prev_failures = reliable.reliableSendFailures;
+    bool poor = stats.valid && (stats.windowLossPercent >= 4.0f ||
+                                stats.windowMeanNetworkMs >= 80.0f ||
+                                stats.windowDeviationMs >= 40.0f || bad >= 20 || failures > 0);
+    bool good = stats.valid && stats.windowReceived > 0 && stats.windowLossPercent <= 0.5f &&
+                stats.windowMeanNetworkMs <= 50.0f && stats.windowDeviationMs <= 20.0f && bad <= 2;
+    if (poor) {
+        a->stable_windows = 0;
+        a->stable_since = 0;
+        if (now - a->last_change_at >= ADAPTIVE_COOLDOWN_MS) {
+            unsigned old_step = a->step;
+            if (a->step < ADAPTIVE_LADDER_LEN - 1)
+                ++a->step;
+            uint32_t kbps = adaptive_bitrate(base_kbps, a->step);
+            if (kbps != a->kbps || !a->fec) {
+                if (adaptive_apply(a, r->session, kbps, true, now))
+                    a->last_change_at = now;
+                else
+                    a->step = old_step;
+            }
+        }
+    } else if (good) {
+        ++a->stable_windows;
+        if (!a->stable_since)
+            a->stable_since = now;
+        if (a->stable_windows >= ADAPTIVE_STABLE_WINDOWS &&
+            now - a->last_change_at >= ADAPTIVE_COOLDOWN_MS) {
+            if (a->step)
+                --a->step;
+            uint32_t kbps = adaptive_bitrate(base_kbps, a->step);
+            if (kbps != a->kbps || a->fec != base_fec) {
+                if (adaptive_apply(a, r->session, kbps, base_fec, now))
+                    a->last_change_at = now;
+                else if (a->step < ADAPTIVE_LADDER_LEN - 1)
+                    ++a->step;
+            }
+            a->stable_windows = 0;
+            a->stable_since = 0;
+        }
+    } else {
+        a->stable_windows = 0;
+        a->stable_since = 0;
+    }
 }
 #if NSL_HAVE_SNS
 static void session_finalized(IHS_Session *session, void *ctx) {
@@ -2879,6 +3087,7 @@ static void *worker_main(void *ctx) {
             start_discovery(r);
         }
         uint64_t now = sl_system_now();
+        adaptive_update(r, now);
 #if NSL_HAVE_SNS
         sl_sns_config_cache_update(r->sns_config);
         if (r->sns) {
@@ -3043,6 +3252,8 @@ sl_runtime *sl_runtime_create(const sl_auth_store *store) {
     r->store = *store;
     r->resolution = sl_video_settings_load(sl_system_data_dir());
     r->udp = -1;
+    adaptive_reset(&r->adaptive, 0, store->bitrate_kbps, store->unreliable_fec,
+                   store->adaptive_bitrate, 0);
     atomic_init(&r->exit_requested, false);
 #if NSL_HAVE_SNS
     atomic_init(&r->session_finalized, false);

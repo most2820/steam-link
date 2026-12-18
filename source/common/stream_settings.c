@@ -34,6 +34,7 @@ bool sl_stream_settings_init(sl_stream_settings *s, const sl_auth_store *legacy)
     if (pthread_mutex_init(&s->lock, NULL))
         return false;
     atomic_init(&s->published_revision, 0);
+    atomic_init(&s->ignore_receive, false);
     if (!replace(s, NULL, 0)) {
         pthread_mutex_destroy(&s->lock);
         return false;
@@ -190,6 +191,11 @@ void sl_stream_settings_receive(IHS_Session *session, const uint8_t *wire, size_
     if (size)
         memcpy(copy, wire, size);
     pthread_mutex_lock(&s->lock);
+    if (atomic_load(&s->ignore_receive)) {
+        pthread_mutex_unlock(&s->lock);
+        free(copy);
+        return;
+    }
     uint8_t *old = s->pending;
     s->pending = copy;
     s->pending_size = size;
@@ -197,6 +203,10 @@ void sl_stream_settings_receive(IHS_Session *session, const uint8_t *wire, size_
     atomic_store(&s->published_revision, s->sequence);
     pthread_mutex_unlock(&s->lock);
     free(old);
+}
+void sl_stream_settings_set_ignore_receive(sl_stream_settings *s, bool ignore) {
+    if (s)
+        atomic_store(&s->ignore_receive, ignore);
 }
 void sl_stream_settings_note_ui(sl_stream_settings *s, const sl_auth_store *view) {
     sl_stream_preferences now = preferences(view);

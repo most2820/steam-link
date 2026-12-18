@@ -16,8 +16,9 @@ typedef struct sl_stream_settings {
     pthread_mutex_t lock;
     uint8_t *pending;
     size_t pending_size;
-    uint64_t sequence, config_order, edit_order[3], applied_revision, ui_revision;
+    uint64_t sequence, config_order, edit_order[7], applied_revision, ui_revision;
     atomic_uint_fast64_t published_revision;
+    atomic_bool ignore_receive;
     unsigned edit_mask;
     sl_stream_preferences previous_ui, edit;
 } sl_stream_settings;
@@ -32,6 +33,7 @@ void sl_stream_settings_project(const sl_stream_settings *, sl_auth_store *view)
 void sl_stream_settings_preview(sl_auth_store *view, const char *directory);
 /* Session saveClientConfig callback: no file I/O or session access. */
 void sl_stream_settings_receive(IHS_Session *, const uint8_t *, size_t, void *context);
+void sl_stream_settings_set_ignore_receive(sl_stream_settings *, bool ignore);
 /* Called for UI snapshots. Only actual changes relative to the last UI view
  * edit protocol fields; language/host/identity saves leave the full proto alone. */
 void sl_stream_settings_note_ui(sl_stream_settings *, const sl_auth_store *);

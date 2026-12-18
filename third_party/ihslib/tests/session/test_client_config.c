@@ -117,6 +117,39 @@ static void *reader(void *ctx) {
     } while (!atomic_load(&c->done));
     return NULL;
 }
+static void send_only(void) {
+    IHS_Session *s = create();
+    Delegate d = {0};
+    const IHS_StreamSessionCallbacks callbacks = {.clientConfigChanged = changed,
+                                                   .saveClientConfig = save};
+    IHS_SessionSetSessionCallbacks(s, &callbacks, &d);
+    assert(!IHS_SessionSendStreamingClientConfig(s, fec, sizeof(fec)));
+    assert(d.index == 0);
+    assert(!IHS_QueuePoll(s->sendQueue));
+    s->state.connectionState = IHS_SessionConnectionStateConnected;
+    assert(IHS_SessionSendStreamingClientConfig(s, fec, sizeof(fec)));
+    assert(d.index == 0);
+    uint8_t current[128];
+    assert(IHS_SessionGetStreamingClientConfig(s, current, sizeof(current)) == 0);
+    QueuedPacket *q = (void *)IHS_QueuePoll(s->sendQueue);
+    assert(q);
+    assert(*IHS_BufferPointer(&q->packet.body) == 99);
+    IHS_BufferOffsetBy(&q->packet.body, 1);
+    IHS_Buffer plain = IHS_BUFFER_INIT(128, 0);
+    uint64_t seq;
+    assert(IHS_SessionFrameDecrypt(s, &q->packet.body, &plain, 0, &seq) ==
+           IHS_SessionFrameDecryptOK);
+    CSetStreamingClientConfig *message =
+        cset_streaming_client_config__unpack(NULL, plain.size, IHS_BufferPointer(&plain));
+    assert(message && message->config && message->config->enable_unreliable_fec);
+    cset_streaming_client_config__free_unpacked(message, NULL);
+    IHS_BufferClear(&plain, true);
+    IHS_SessionPacketClear(&q->packet, true);
+    IHS_QueueItemFree((void *)q);
+    assert(!IHS_QueuePoll(s->sendQueue));
+    IHS_SessionDestroy(s);
+    free(d.saved);
+}
 static void concurrent(void) {
     IHS_Session *s = create();
     assert(IHS_SessionSetStreamingClientConfig(s, disabled, sizeof(disabled), true));
@@ -141,6 +174,7 @@ static void concurrent(void) {
 int main(void) {
     IHS_Init();
     reentrant();
+    send_only();
     concurrent();
     IHS_Quit();
     return 0;

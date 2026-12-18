@@ -387,8 +387,7 @@ static CURL *curl_handle(const char *url, sl_updater *u, long timeout_ms) {
     curl_easy_setopt(c, CURLOPT_TIMEOUT_MS, timeout_ms);
     curl_easy_setopt(c, CURLOPT_SSL_VERIFYPEER, 1L);
     curl_easy_setopt(c, CURLOPT_SSL_VERIFYHOST, 2L);
-    curl_easy_setopt(c, CURLOPT_FOLLOWLOCATION, 1L);
-    curl_easy_setopt(c, CURLOPT_MAXREDIRS, 10L);
+    curl_easy_setopt(c, CURLOPT_FOLLOWLOCATION, 0L);
 #if LIBCURL_VERSION_NUM >= 0x075500
     curl_easy_setopt(c, CURLOPT_PROTOCOLS_STR, "https");
     curl_easy_setopt(c, CURLOPT_REDIR_PROTOCOLS_STR, "https");
@@ -403,18 +402,54 @@ static CURL *curl_handle(const char *url, sl_updater *u, long timeout_ms) {
     return c;
 }
 
+static bool https_url(const char *url) {
+    static const char scheme[] = "https://";
+    if (!url)
+        return false;
+    for (size_t i = 0; i < 8; ++i) {
+        unsigned char c = (unsigned char)url[i];
+        if (!c)
+            return false;
+        if (c >= 'A' && c <= 'Z')
+            c = (unsigned char)(c - 'A' + 'a');
+        if (c != (unsigned char)scheme[i])
+            return false;
+    }
+    return url[8] != '\0';
+}
+
 static CURLcode perform_route(sl_updater *u, CURL *c, const char *url, long timeout_ms) {
-    if (atomic_load(&u->stop))
-        return CURLE_ABORTED_BY_CALLBACK;
-    uint32_t handle = sl_system_dns_begin();
-    atomic_store(&u->dns_handle, handle);
-    if (atomic_load(&u->stop))
-        sl_system_dns_cancel(handle);
-    CURLcode result = atomic_load(&u->stop)
-                          ? CURLE_ABORTED_BY_CALLBACK
-                          : sl_http_route_perform(c, url, timeout_ms);
-    sl_system_dns_end(atomic_exchange(&u->dns_handle, 0));
-    return result;
+    char target[4096];
+    if (!https_url(url) || strlen(url) >= sizeof(target))
+        return CURLE_URL_MALFORMAT;
+    strcpy(target, url);
+    for (int hop = 0; hop < 8; ++hop) {
+        if (atomic_load(&u->stop))
+            return CURLE_ABORTED_BY_CALLBACK;
+        if (!https_url(target) || curl_easy_setopt(c, CURLOPT_URL, target) != CURLE_OK)
+            return CURLE_URL_MALFORMAT;
+        uint32_t handle = sl_system_dns_begin();
+        atomic_store(&u->dns_handle, handle);
+        if (atomic_load(&u->stop))
+            sl_system_dns_cancel(handle);
+        CURLcode result = atomic_load(&u->stop)
+                              ? CURLE_ABORTED_BY_CALLBACK
+                              : sl_http_route_perform(c, target, timeout_ms);
+        sl_system_dns_end(atomic_exchange(&u->dns_handle, 0));
+        if (result != CURLE_OK)
+            return result;
+        long code = 0;
+        if (curl_easy_getinfo(c, CURLINFO_RESPONSE_CODE, &code) != CURLE_OK)
+            return CURLE_GOT_NOTHING;
+        if (code != 301 && code != 302 && code != 303 && code != 307 && code != 308)
+            return CURLE_OK;
+        char *location = NULL;
+        if (curl_easy_getinfo(c, CURLINFO_REDIRECT_URL, &location) != CURLE_OK ||
+            !https_url(location) || strlen(location) >= sizeof(target))
+            return CURLE_URL_MALFORMAT;
+        strcpy(target, location);
+    }
+    return CURLE_TOO_MANY_REDIRECTS;
 }
 
 static bool fetch_https(sl_updater *u, const char *url, size_t limit, unsigned char **data,

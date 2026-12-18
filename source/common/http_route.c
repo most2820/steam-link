@@ -233,9 +233,7 @@ static bool select_address(sl_http_route *r, CURL *easy) {
      * Replacing the entry + FRESH_CONNECT avoids reusing the failed socket. */
     if (curl_easy_setopt(easy, CURLOPT_CONNECTTIMEOUT_MS, connect) != CURLE_OK ||
         curl_easy_setopt(easy, CURLOPT_FRESH_CONNECT, 1L) != CURLE_OK ||
-        (r->timeout_ms &&
-         curl_easy_setopt(easy, CURLOPT_TIMEOUT_MS,
-                          r->timeout_ms < remaining ? r->timeout_ms : remaining) != CURLE_OK))
+        (r->timeout_ms && curl_easy_setopt(easy, CURLOPT_TIMEOUT_MS, r->timeout_ms) != CURLE_OK))
         return false;
     event(r, "try", ip, 0);
     r->select_pending = false;

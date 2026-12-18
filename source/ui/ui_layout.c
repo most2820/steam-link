@@ -196,8 +196,6 @@ void sl_ui_layout(sl_ui_model *m) {
             row(l, 2, sl_tr(SL_T_SOUND), SL_SOUND, 0);
             row(l, 3, sl_tr(SL_T_ERROR_CORRECTION), SL_FEC, 0);
             row(l, 4, "HEVC (H.265)", SL_HEVC, 0);
-            row(l, 5, "Adaptive Bitrate", SL_ADAPTIVE_BITRATE, 0);
-            row(l, 6, "Show Stats Overlay", SL_SHOW_STATS, 0);
             break;
         }
         case SL_NETWORK_RESULT: {
@@ -289,8 +287,7 @@ void sl_ui_layout(sl_ui_model *m) {
                 snprintf(rate, sizeof(rate), "%g Mbps", m->store.bitrate_kbps / 1000.0);
             value_row(l, 0, sl_tr(SL_T_BANDWIDTH), SL_OPEN_BANDWIDTH, rate);
             row(l, 1, sl_tr(SL_T_ERROR_CORRECTION), SL_FEC, 0);
-            row(l, 2, "Adaptive Bitrate", SL_ADAPTIVE_BITRATE, 0);
-            row(l, 3, sl_tr(SL_T_NETWORK_TEST), SL_RUN_NETWORK_TEST, 0);
+            row(l, 2, sl_tr(SL_T_NETWORK_TEST), SL_RUN_NETWORK_TEST, 0);
             l->controls[l->count - 1].disabled = !h || !sl_host_online(h, m->now);
             break;
         }

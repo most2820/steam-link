@@ -636,18 +636,6 @@ static void action(sl_ui_model *m, sl_action a, int arg) {
             emit(m, SL_CMD_SAVE);
         }
         break;
-    case SL_SHOW_STATS:
-        if (m->page == SL_STREAM_SETTINGS) {
-            m->store.show_stats = !m->store.show_stats;
-            emit(m, SL_CMD_SAVE);
-        }
-        break;
-    case SL_ADAPTIVE_BITRATE:
-        if ((m->page == SL_NETWORK_SETTINGS && !m->streaming) || m->page == SL_STREAM_SETTINGS) {
-            m->store.adaptive_bitrate = !m->store.adaptive_bitrate;
-            emit(m, SL_CMD_SAVE);
-        }
-        break;
     case SL_RETRY:
         if (m->page == SL_ERROR && !m->ending_game && !m->cancel_only_error) {
             m->pairing_code[0] = 0;

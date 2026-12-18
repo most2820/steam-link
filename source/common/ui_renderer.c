@@ -1266,8 +1266,6 @@ static bool settings_control(sl_ui_renderer *ur, const sl_ui_model *m, const sl_
     } else if (c->kind == SL_CONTROL_TOGGLE) {
         bool enabled = c->action == SL_FEC            ? m->store.unreliable_fec
                        : c->action == SL_HEVC          ? m->store.enable_hevc
-                       : c->action == SL_SHOW_STATS    ? m->store.show_stats
-                       : c->action == SL_ADAPTIVE_BITRATE ? m->store.adaptive_bitrate
                        : c->action == SL_UPDATE_CHECK  ? m->update_check
                                                        : m->store.sound;
         int tx = box.x + box.w - 28 - 58, ty = box.y + (box.h - 32) / 2;
@@ -1736,7 +1734,7 @@ static void draw_scene(sl_ui_renderer *r, const sl_ui_model *m, const sl_debug_s
         }
     }
 
-    if ((m->store.show_stats || m->debug) && m->streaming && m->page == SL_STREAM) {
+    if (m->debug && m->streaming && m->page == SL_STREAM) {
         rect(r->renderer, (sl_gfx_rect){24, 24, 640, 320}, panel);
         draw_text(r, d->title[0] ? d->title : sl_tr(SL_T_DIAGNOSTICS), 44, 42, 600, 38, 24, muted);
         const char *names[] = {sl_tr(SL_T_PRESENTATION),  sl_tr(SL_T_LOCAL_VIDEO),

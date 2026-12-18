@@ -1,0 +1,21 @@
+# Build output
+build/
+*.elf
+*.nro
+*.nsp
+*.xci
+
+# Logs and local data
+*.log
+*.log.*
+config.ini
+update_ignored
+update_checked
+
+# Editor / OS files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*~

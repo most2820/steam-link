@@ -142,7 +142,7 @@ void sl_ui_layout(sl_ui_model *m) {
         } else {
             /* Drawn by the renderer as the original Android MainPanel. */
             button(l, 30, 50, 218, 315, 210, sl_tr(SL_T_START_PLAYING), SL_START, 0, true);
-            button(l, 3, 1033, 50, 96, 96, sl_tr(SL_T_SETTINGS), SL_OPEN_SETTINGS, 0, false);
+            button(l, 3, 1134, 50, 96, 96, sl_tr(SL_T_SETTINGS), SL_OPEN_SETTINGS, 0, false);
             button(l, 10, 405, 203, 625, 80, "", SL_NEXT_HOST, 0, false);
         }
     } else if (m->page == SL_STREAM) {

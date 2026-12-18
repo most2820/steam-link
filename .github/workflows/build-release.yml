@@ -51,6 +51,16 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Read app version
+        id: version
+        run: |
+          version="$(sed -n 's/^NACP_VERSION[[:space:]]*:=[[:space:]]*//p' Makefile | head -n 1 | tr -d '\r')"
+          test -n "$version"
+          echo "value=$version" >> "$GITHUB_OUTPUT"
+
       - name: Download NRO artifact
         uses: actions/download-artifact@v4
         with:
@@ -59,11 +69,11 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v1.0.0-build.{0}', github.run_number) }}
-          name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('Steam Link 1.0.0 build {0}', github.run_number) }}
+          tag_name: v${{ steps.version.outputs.value }}
+          name: Steam Link ${{ steps.version.outputs.value }}
           target_commitish: ${{ github.sha }}
           body: |
-            Автоматическая сборка Steam Link 1.0.0.
+            Steam Link ${{ steps.version.outputs.value }}
 
             Коммит: ${{ github.sha }}
           files: steam-link.nro

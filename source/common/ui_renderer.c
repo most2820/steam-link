@@ -1488,6 +1488,8 @@ static void draw_scene(sl_ui_renderer *r, const sl_ui_model *m, const sl_debug_s
             continue;
         if (c->kind == SL_CONTROL_CHECKBOX) {
             int cx = box.x, cy = box.y + (box.h - 26) / 2;
+            if (focused)
+                rounded(r->renderer, (sl_gfx_rect){cx - 4, cy - 4, 34, 34}, 8, accent);
             rounded(r->renderer, (sl_gfx_rect){cx, cy, 26, 26}, 4,
                     m->skip_update ? accent : muted);
             if (m->skip_update) {

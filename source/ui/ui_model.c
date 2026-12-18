@@ -187,6 +187,7 @@ void sl_ui_tick(sl_ui_model *m, uint64_t now) {
         m->update_offered = true;
         m->skip_update = false;
         push(m, SL_UPDATE);
+        m->focus = 103;
     }
     sl_ui_layout(m);
 }
@@ -264,9 +265,9 @@ static void action(sl_ui_model *m, sl_action a, int arg) {
     if (m->page == SL_CLOSING || m->leaving)
         return;
     if (a >= SL_LEFT && a <= SL_DOWN) {
-        if (m->layout.compact || m->page == SL_SHORTCUT || m->page == SL_UPDATE ||
-            m->page == SL_UPDATE_RESULT || m->page == SL_CONNECTING || m->page == SL_SAVING ||
-            m->page == SL_PAIRING || m->page == SL_NETWORK_TEST)
+        if (m->layout.compact || m->page == SL_SHORTCUT || m->page == SL_UPDATE_RESULT ||
+            m->page == SL_CONNECTING || m->page == SL_SAVING || m->page == SL_PAIRING ||
+            m->page == SL_NETWORK_TEST)
             return;
         move(m, a);
         return;
@@ -276,6 +277,10 @@ static void action(sl_ui_model *m, sl_action a, int arg) {
         if (m->page == SL_CONNECTING || m->page == SL_SAVING || m->page == SL_PAIRING ||
             m->page == SL_NETWORK_TEST)
             return;
+        if (m->page == SL_UPDATE && m->focus == 104) {
+            sl_ui_activate(m, 104);
+            return;
+        }
         if (m->layout.compact || m->page == SL_SHORTCUT || m->page == SL_UPDATE ||
             m->page == SL_UPDATE_RESULT) {
             /* Confirm dialogs advertise fixed A/B actions, not focus navigation. */

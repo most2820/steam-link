@@ -25,7 +25,9 @@
 #define RELEASE_LIMIT 65536
 #define SUMS_LIMIT 16384
 #define API_TIMEOUT_MS 30000L
-#define DOWNLOAD_TIMEOUT_MS 120000L
+#define DOWNLOAD_TIMEOUT_MS 300000L
+#define FETCH_ATTEMPTS 3
+#define DOWNLOAD_ATTEMPTS 3
 #define TEMP_PATH_CAP 1024
 
 struct sl_updater {
@@ -419,42 +421,53 @@ static bool fetch_https(sl_updater *u, const char *url, size_t limit, unsigned c
                         size_t *size) {
     *data = NULL;
     *size = 0;
-    if (!url || !limit || atomic_load(&u->stop))
+    if (!url || !limit)
         return false;
-    CURL *c = curl_handle(url, u, API_TIMEOUT_MS);
-    if (!c)
-        return false;
-    mem_sink sink = {.owner = u, .limit = limit};
-    curl_easy_setopt(c, CURLOPT_WRITEFUNCTION, mem_receive);
-    curl_easy_setopt(c, CURLOPT_WRITEDATA, &sink);
-    CURLcode result = perform_route(u, c, url, API_TIMEOUT_MS);
-    long code = 0;
-    curl_easy_getinfo(c, CURLINFO_RESPONSE_CODE, &code);
-    curl_easy_cleanup(c);
-    if (result != CURLE_OK || code != 200 || !sink.data || !sink.size ||
-        atomic_load(&u->stop)) {
+    for (int attempt = 0; attempt < FETCH_ATTEMPTS && !atomic_load(&u->stop); ++attempt) {
+        CURL *c = curl_handle(url, u, API_TIMEOUT_MS);
+        if (!c)
+            continue;
+        mem_sink sink = {.owner = u, .limit = limit};
+        curl_easy_setopt(c, CURLOPT_WRITEFUNCTION, mem_receive);
+        curl_easy_setopt(c, CURLOPT_WRITEDATA, &sink);
+        CURLcode result = perform_route(u, c, url, API_TIMEOUT_MS);
+        long code = 0;
+        curl_easy_getinfo(c, CURLINFO_RESPONSE_CODE, &code);
+        curl_easy_cleanup(c);
+        if (result == CURLE_OK && code == 200 && sink.data && sink.size &&
+            !atomic_load(&u->stop)) {
+            *data = sink.data;
+            *size = sink.size;
+            return true;
+        }
         free(sink.data);
-        return false;
     }
-    *data = sink.data;
-    *size = sink.size;
-    return true;
+    return false;
 }
 
 static bool download_https_to_fd(sl_updater *u, const char *url, uint64_t limit, int fd) {
     if (!url || fd < 0 || atomic_load(&u->stop))
         return false;
-    CURL *c = curl_handle(url, u, DOWNLOAD_TIMEOUT_MS);
-    if (!c)
-        return false;
-    fd_sink sink = {.owner = u, .fd = fd, .limit = limit};
-    curl_easy_setopt(c, CURLOPT_WRITEFUNCTION, fd_receive);
-    curl_easy_setopt(c, CURLOPT_WRITEDATA, &sink);
-    CURLcode result = perform_route(u, c, url, DOWNLOAD_TIMEOUT_MS);
-    long code = 0;
-    curl_easy_getinfo(c, CURLINFO_RESPONSE_CODE, &code);
-    curl_easy_cleanup(c);
-    return result == CURLE_OK && code == 200 && sink.written > 0 && !atomic_load(&u->stop);
+    for (int attempt = 0; attempt < DOWNLOAD_ATTEMPTS && !atomic_load(&u->stop); ++attempt) {
+        if (attempt && (ftruncate(fd, 0) != 0 || lseek(fd, 0, SEEK_SET) < 0))
+            return false;
+        CURL *c = curl_handle(url, u, DOWNLOAD_TIMEOUT_MS);
+        if (!c)
+            continue;
+        curl_easy_setopt(c, CURLOPT_LOW_SPEED_LIMIT, 512L);
+        curl_easy_setopt(c, CURLOPT_LOW_SPEED_TIME, 30L);
+        curl_easy_setopt(c, CURLOPT_TCP_KEEPALIVE, 1L);
+        fd_sink sink = {.owner = u, .fd = fd, .limit = limit};
+        curl_easy_setopt(c, CURLOPT_WRITEFUNCTION, fd_receive);
+        curl_easy_setopt(c, CURLOPT_WRITEDATA, &sink);
+        CURLcode result = perform_route(u, c, url, DOWNLOAD_TIMEOUT_MS);
+        long code = 0;
+        curl_easy_getinfo(c, CURLINFO_RESPONSE_CODE, &code);
+        curl_easy_cleanup(c);
+        if (result == CURLE_OK && code == 200 && sink.written > 0 && !atomic_load(&u->stop))
+            return true;
+    }
+    return false;
 }
 
 static bool fetch_api(sl_updater *u, const char *url, size_t limit, unsigned char **data,
@@ -635,9 +648,68 @@ static void *worker_finish(sl_updater *u) {
     return NULL;
 }
 
-static void *worker_fail(sl_updater *u, sl_update_error error) {
-    set_status(u, SL_UPDATE_FAILED, error);
-    return worker_finish(u);
+static sl_update_error install_attempt(sl_updater *u) {
+    char temps[SL_UPDATE_MAX_TARGETS][TEMP_PATH_CAP];
+    bool unique[SL_UPDATE_MAX_TARGETS] = {false};
+    if (!plan_temps(u, temps, unique)) {
+        unlink_temps(temps, u->target_count);
+        return SL_UPDATE_ERROR_WRITE;
+    }
+
+    sl_update_error error =
+        download_target(u, u->release.nro_url, u->release.nro_size, temps[0]);
+    if (error != SL_UPDATE_OK) {
+        unlink_temps(temps, u->target_count);
+        return error;
+    }
+    if (atomic_load(&u->stop)) {
+        unlink_temps(temps, u->target_count);
+        return SL_UPDATE_OK;
+    }
+
+    error = verify_target(u, temps[0]);
+    if (error != SL_UPDATE_OK) {
+        unlink_temps(temps, u->target_count);
+        return error;
+    }
+    if (atomic_load(&u->stop)) {
+        unlink_temps(temps, u->target_count);
+        return SL_UPDATE_OK;
+    }
+
+    for (int i = 1; i < u->target_count; ++i) {
+        if (!unique[i])
+            continue;
+        if (!copy_file(temps[0], temps[i])) {
+            unlink_temps(temps, u->target_count);
+            return SL_UPDATE_ERROR_WRITE;
+        }
+    }
+
+    for (int i = 0; i < u->target_count; ++i) {
+        if (!unique[i])
+            continue;
+        struct stat st;
+        if (!stat(u->targets[i], &st) && !S_ISREG(st.st_mode)) {
+            unlink_temps(temps, u->target_count);
+            return SL_UPDATE_ERROR_WRITE;
+        }
+    }
+
+    for (int i = 0; i < u->target_count; ++i) {
+        if (!unique[i])
+            continue;
+        if (atomic_load(&u->stop)) {
+            unlink_temps(temps, u->target_count);
+            return SL_UPDATE_OK;
+        }
+        if (!sl_file_replace(temps[i], u->targets[i])) {
+            unlink_temps(temps, u->target_count);
+            return SL_UPDATE_ERROR_WRITE;
+        }
+    }
+    unlink_temps(temps, u->target_count);
+    return SL_UPDATE_OK;
 }
 
 static void *worker(void *context) {
@@ -668,78 +740,28 @@ static void *worker(void *context) {
     u->error = SL_UPDATE_OK;
     u->status_dirty = true;
     pthread_cond_signal(&u->wake);
-    while (!u->install_requested && !atomic_load(&u->stop))
-        pthread_cond_wait(&u->wake, &u->lock);
-    bool install = u->install_requested && !atomic_load(&u->stop);
-    pthread_mutex_unlock(&u->lock);
-    if (!install || atomic_load(&u->stop))
-        return worker_finish(u);
-
-    set_status(u, SL_UPDATE_INSTALLING, SL_UPDATE_OK);
-    char temps[SL_UPDATE_MAX_TARGETS][TEMP_PATH_CAP];
-    bool unique[SL_UPDATE_MAX_TARGETS] = {false};
-    if (!plan_temps(u, temps, unique)) {
-        unlink_temps(temps, u->target_count);
-        return worker_fail(u, SL_UPDATE_ERROR_WRITE);
-    }
-
-    sl_update_error error =
-        download_target(u, u->release.nro_url, u->release.nro_size, temps[0]);
-    if (atomic_load(&u->stop)) {
-        unlink_temps(temps, u->target_count);
-        return worker_finish(u);
-    }
-    if (error != SL_UPDATE_OK) {
-        unlink_temps(temps, u->target_count);
-        return worker_fail(u, error);
-    }
-
-    error = verify_target(u, temps[0]);
-    if (atomic_load(&u->stop)) {
-        unlink_temps(temps, u->target_count);
-        return worker_finish(u);
-    }
-    if (error != SL_UPDATE_OK) {
-        unlink_temps(temps, u->target_count);
-        return worker_fail(u, error);
-    }
-
-    for (int i = 1; i < u->target_count; ++i) {
-        if (!unique[i])
-            continue;
-        if (!copy_file(temps[0], temps[i])) {
-            unlink_temps(temps, u->target_count);
-            if (atomic_load(&u->stop))
-                return worker_finish(u);
-            return worker_fail(u, SL_UPDATE_ERROR_WRITE);
-        }
-    }
-
-    for (int i = 0; i < u->target_count; ++i) {
-        if (!unique[i])
-            continue;
-        struct stat st;
-        if (!stat(u->targets[i], &st) && !S_ISREG(st.st_mode)) {
-            unlink_temps(temps, u->target_count);
-            return worker_fail(u, SL_UPDATE_ERROR_WRITE);
-        }
-    }
-
-    for (int i = 0; i < u->target_count; ++i) {
-        if (!unique[i])
-            continue;
+    for (;;) {
+        while (!u->install_requested && !atomic_load(&u->stop))
+            pthread_cond_wait(&u->wake, &u->lock);
         if (atomic_load(&u->stop)) {
-            unlink_temps(temps, u->target_count);
+            pthread_mutex_unlock(&u->lock);
             return worker_finish(u);
         }
-        if (!sl_file_replace(temps[i], u->targets[i])) {
-            unlink_temps(temps, u->target_count);
-            return worker_fail(u, SL_UPDATE_ERROR_WRITE);
+        u->install_requested = false;
+        pthread_mutex_unlock(&u->lock);
+
+        set_status(u, SL_UPDATE_INSTALLING, SL_UPDATE_OK);
+        sl_update_error error = install_attempt(u);
+        if (atomic_load(&u->stop))
+            return worker_finish(u);
+        if (error == SL_UPDATE_OK) {
+            set_status(u, SL_UPDATE_INSTALLED, SL_UPDATE_OK);
+            return worker_finish(u);
         }
+        set_status(u, SL_UPDATE_FAILED, error);
+
+        pthread_mutex_lock(&u->lock);
     }
-    unlink_temps(temps, u->target_count);
-    set_status(u, SL_UPDATE_INSTALLED, SL_UPDATE_OK);
-    return worker_finish(u);
 }
 
 sl_updater *sl_updater_create(const char *current_version, const char *const *targets,
@@ -816,7 +838,8 @@ bool sl_updater_install(sl_updater *u) {
     if (!u)
         return false;
     pthread_mutex_lock(&u->lock);
-    if (u->state != SL_UPDATE_AVAILABLE || atomic_load(&u->stop)) {
+    if ((u->state != SL_UPDATE_AVAILABLE && u->state != SL_UPDATE_FAILED) ||
+        atomic_load(&u->stop)) {
         pthread_mutex_unlock(&u->lock);
         return false;
     }

@@ -25,9 +25,10 @@ PYTHON3 := python3
 
 TARGET   := steam-link
 APP_TITLE := Steam Link
+VERSION  ?= 1.0.0
 NACP_NAME    := Steam Link
 NACP_AUTHOR  := most2820
-NACP_VERSION := 1.0.0
+NACP_VERSION := $(VERSION)
 NACP_TITLEID := 0x0100534c4e4b1000
 BUILD    := build
 GEN      := $(BUILD)/gen
@@ -90,7 +91,7 @@ APP_HEADERS := $(shell find source third_party/ihslib/include third_party/ihslib
 
 DEPS := $(OBJECTS:.o=.d)
 
-.PHONY: all clean deploy copy
+.PHONY: all clean deploy copy FORCE
 
 all: $(NRO)
 
@@ -108,18 +109,20 @@ $(GEN_I18N): resources/i18n/en.json resources/i18n/ru.json tools/compile-i18n.py
 	@mkdir -p $(GEN)/i18n
 	$(PYTHON3) tools/compile-i18n.py resources/i18n $(GEN)/i18n
 
-$(GEN)/build_identity.h:
+$(GEN)/build_identity.h: FORCE
 	@mkdir -p $(GEN)
-	printf '#pragma once\n#define NSL_APP_VERSION "1.0.0"\n#define NSL_SEMANTIC_VERSION "1.0.0"\n#define NSL_GIT_COMMIT "local"\n' > $@
+	@printf '#pragma once\n#define NSL_APP_VERSION "$(VERSION)"\n#define NSL_SEMANTIC_VERSION "$(VERSION)"\n#define NSL_GIT_COMMIT "local"\n' > $@.tmp
+	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv $@.tmp $@
 
 $(GEN)/hid/ihslib/hid/sdl/config.h: third_party/ihslib/src/hid/sdl/src/config.h.in
 	@mkdir -p $(dir $@)
 	printf '#pragma once\n#ifdef IHSLIB_HID_SDL2\n#include <SDL_version.h>\n#else\n#include <SDL3/SDL_version.h>\n#endif\n#define IHS_HID_SDL_TARGET_MAJOR 2\n#define IHS_HID_SDL_TARGET_MINOR 28\n#define IHS_HID_SDL_TARGET_PATCH 5\n' > $@
 
-$(GEN)/control.nacp:
+$(GEN)/control.nacp: FORCE
 	@mkdir -p $(GEN)
-	$(NACPTOOL) --create "$(NACP_NAME)" "$(NACP_AUTHOR)" "$(NACP_VERSION)" $@ --titleid=$(NACP_TITLEID)
-	$(PYTHON3) -c "d=bytearray(open('$@','rb').read()); d[0x3025]=0; open('$@','wb').write(bytes(d))"
+	@$(NACPTOOL) --create "$(NACP_NAME)" "$(NACP_AUTHOR)" "$(NACP_VERSION)" $@.tmp --titleid=$(NACP_TITLEID)
+	@$(PYTHON3) -c "d=bytearray(open('$@.tmp','rb').read()); d[0x3025]=0; open('$@.tmp','wb').write(bytes(d))"
+	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv $@.tmp $@
 
 $(GEN)/background.c: resources/background.bmp tools/embed_asset.py
 	@mkdir -p $(GEN)

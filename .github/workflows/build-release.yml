@@ -9,8 +9,46 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: build-release-${{ github.repository }}
+  cancel-in-progress: false
+
 jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      value: ${{ steps.bump.outputs.value }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Compute next app version
+        id: bump
+        run: |
+          set -e
+          if [ "${GITHUB_REF_TYPE}" = "tag" ] && printf '%s\n' "${GITHUB_REF_NAME}" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+            version="${GITHUB_REF_NAME#v}"
+          else
+            latest="$(git tag -l 'v*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1 || true)"
+            if [ -z "$latest" ]; then
+              source_version="$(sed -n 's/^VERSION[[:space:]]*?=[[:space:]]*//p' Makefile | head -n 1 | tr -d '\r')"
+              latest="v${source_version:-1.0.0}"
+            fi
+            base="${latest#v}"
+            major="${base%%.*}"
+            rest="${base#*.}"
+            minor="${rest%%.*}"
+            patch="${rest#*.}"
+            version="${major}.${minor}.$((patch + 1))"
+          fi
+          test -n "$version"
+          echo "Version: $version"
+          echo "value=$version" >> "$GITHUB_OUTPUT"
+
   build:
+    needs: version
     runs-on: ubuntu-latest
     container:
       image: devkitpro/devkita64:latest
@@ -46,7 +84,7 @@ jobs:
       - name: Build
         run: |
           export DEVKITPRO=/opt/devkitpro
-          make -j"$(nproc)"
+          make -j"$(nproc)" VERSION="${{ needs.version.outputs.value }}"
 
       - name: Upload NRO artifact
         uses: actions/upload-artifact@v4
@@ -57,19 +95,9 @@ jobs:
 
   release:
     if: github.event_name == 'push'
-    needs: build
+    needs: [version, build]
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Read app version
-        id: version
-        run: |
-          version="$(sed -n 's/^NACP_VERSION[[:space:]]*:=[[:space:]]*//p' Makefile | head -n 1 | tr -d '\r')"
-          test -n "$version"
-          echo "value=$version" >> "$GITHUB_OUTPUT"
-
       - name: Download NRO artifact
         uses: actions/download-artifact@v4
         with:
@@ -78,14 +106,13 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v${{ steps.version.outputs.value }}
-          name: Steam Link ${{ steps.version.outputs.value }}
+          tag_name: v${{ needs.version.outputs.value }}
+          name: Steam Link ${{ needs.version.outputs.value }}
           target_commitish: ${{ github.sha }}
           body: |
-            Steam Link ${{ steps.version.outputs.value }}
+            Steam Link ${{ needs.version.outputs.value }}
 
             Коммит: ${{ github.sha }}
           files: steam-link.nro
-          generate_release_notes: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

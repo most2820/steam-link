@@ -22,10 +22,19 @@ jobs:
 
       - name: Install build dependencies
         run: |
+          set -e
           apt-get update
           apt-get install -y --no-install-recommends python3
-          dkp-pacman -Syu --noconfirm --needed
-          dkp-pacman -S --noconfirm --needed \
+          retry() {
+            for attempt in 1 2 3 4 5 6; do
+              "$@" && return 0
+              echo "Attempt ${attempt} failed, retrying in $((attempt * 10))s..."
+              sleep $((attempt * 10))
+            done
+            return 1
+          }
+          retry dkp-pacman -Syu --noconfirm --needed
+          retry dkp-pacman -S --noconfirm --needed \
             switch-dev switch-tools \
             switch-sdl2 switch-sdl2_image switch-sdl2_ttf \
             switch-ffmpeg switch-libopus switch-mbedtls \

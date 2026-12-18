@@ -1285,6 +1285,48 @@ static bool settings_control(sl_ui_renderer *ur, const sl_ui_model *m, const sl_
               box.h, 30, ink);
     return true;
 }
+static void network_result_cards(sl_ui_renderer *r, const sl_ui_model *m,
+                                  const sl_layout *l) {
+    int x = l->panel_x + 48, w = l->panel_w - 96;
+    char first[192], second[192];
+    if (m->network_test.bandwidth_test)
+        snprintf(first, sizeof(first), sl_tr(SL_T_TEST_RATE),
+                 m->network_test.previous_target_kbps / 1000.0);
+    else
+        snprintf(first, sizeof(first), sl_tr(SL_T_TEST_LOSS), m->network_test.loss_percent);
+    snprintf(second, sizeof(second), sl_tr(SL_T_TEST_TIMING), m->network_test.mean_ms,
+             m->network_test.deviation_ms);
+    const char *description =
+        sl_tr(m->network_test.recommendation == 1   ? SL_T_TEST_RECOMMEND_FAST
+              : m->network_test.recommendation == 2 ? SL_T_TEST_RECOMMEND_ENHANCED
+                                                    : SL_T_TEST_KEEP_SETTINGS);
+    sl_gfx_color rec = m->network_test.recommendation == 1   ? amber
+                       : m->network_test.recommendation == 2 ? green
+                                                             : accent;
+    sl_gfx_rect boxes[] = {{x, 220, w, 88}, {x, 316, w, 88}, {x, 412, w, 88}};
+    const char *labels[] = {first, second, description};
+    sl_gfx_color tints[] = {accent, violet, rec};
+    for (int i = 0; i < 3; ++i) {
+        rounded(r->renderer, boxes[i], 14, i == 2 ? mix(kSetCard, rec, .14f) : kSetCard);
+        rounded(r->renderer, (sl_gfx_rect){boxes[i].x + 22, boxes[i].y + 24, 6, 40}, 3,
+                tints[i]);
+        draw_text(r, labels[i], boxes[i].x + 48,
+                  centered_y(r, labels[i], 28, boxes[i].y, boxes[i].h, boxes[i].w - 76),
+                  boxes[i].w - 76, boxes[i].h, 28, fg);
+    }
+}
+static void network_result_control(sl_ui_renderer *r, const sl_control *c, bool focused) {
+    sl_gfx_rect box = {c->x, c->y, c->w, c->h};
+    if (focused)
+        rounded(r->renderer, (sl_gfx_rect){box.x - 3, box.y - 3, box.w + 6, box.h + 6}, 19, fg);
+    rounded(r->renderer, box, 16, focused ? mix(accent, fg, .12f) : accent);
+    int text_w = text_width(r, c->label, 30);
+    int group = text_w + 48;
+    int x = box.x + (box.w - group) / 2;
+    badge(r, "A", x, box.y + (box.h - 34) / 2, bg);
+    draw_text(r, c->label, x + 48,
+              centered_y(r, c->label, 30, box.y, box.h, text_w + 2), text_w + 2, box.h, 30, bg);
+}
 static void settings_header(sl_ui_renderer *r, const sl_ui_model *m, const sl_layout *l) {
     draw_text(r, l->title, l->panel_x + 48, 42, l->panel_w - 320, 62, 44, fg);
     const char *sub = settings_subtitle(m);
@@ -1376,7 +1418,10 @@ static void draw_scene(sl_ui_renderer *r, const sl_ui_model *m, const sl_debug_s
         float travel = phase < .5f ? phase * 2 : 2 - phase * 2;
         rounded(r->renderer, (sl_gfx_rect){532 + (int)(156 * travel), bar_y, 60, 3}, 1, accent);
     }
-    for (int i = 0; i < (settings_page(m) ? 0 : l->label_count); ++i) {
+    if (m->page == SL_NETWORK_RESULT)
+        network_result_cards(r, m, l);
+    for (int i = 0; i < (settings_page(m) || m->page == SL_NETWORK_RESULT ? 0 : l->label_count);
+         ++i) {
         const sl_label *t = &l->labels[i];
         int x = t->x, width = l->dialog ? l->panel_x + l->panel_w - 40 - x : 1216 - x;
         if (t->after_previous && i > 0) {
@@ -1432,6 +1477,10 @@ static void draw_scene(sl_ui_renderer *r, const sl_ui_model *m, const sl_debug_s
         bool shoulder = c->action == SL_PREV_HOST || c->action == SL_NEXT_HOST;
         bool focused = focused_scene && c->id == m->focus && !c->disabled;
         bool menu_row = l->drawer && !footer;
+        if (m->page == SL_NETWORK_RESULT && c->action == SL_TEST_DECIDE) {
+            network_result_control(r, c, focused);
+            continue;
+        }
         if (settings_page(m)) {
             if (settings_control(r, m, c, focused_scene))
                 continue;

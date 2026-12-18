@@ -972,6 +972,8 @@ static void home_panel(sl_ui_renderer *ur, const sl_ui_model *m) {
     if (adding) {
         const char *search = sl_tr(SL_T_SEARCHING);
         int width = text_width(ur, search, 30);
+        int start_x = (1280 - width) / 2 - 40;
+        search_icon(ur->renderer, start_x + 12, 236 + 25, 12, fg);
         draw_text(ur, search, (1280 - width) / 2, centered_y(ur, search, 30, 236, 50, width + 2),
                   width + 2, 50, 30, fg);
         int found = 0;

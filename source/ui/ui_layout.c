@@ -143,7 +143,6 @@ void sl_ui_layout(sl_ui_model *m) {
             /* Drawn by the renderer as the original Android MainPanel. */
             button(l, 30, 50, 218, 315, 210, sl_tr(SL_T_START_PLAYING), SL_START, 0, true);
             button(l, 3, 1033, 50, 96, 96, sl_tr(SL_T_SETTINGS), SL_OPEN_SETTINGS, 0, false);
-            button(l, 4, 1134, 50, 96, 96, sl_tr(SL_T_HELP), SL_OPEN_HELP, 0, false);
             button(l, 10, 405, 203, 625, 80, "", SL_NEXT_HOST, 0, false);
         }
     } else if (m->page == SL_STREAM) {
@@ -396,22 +395,6 @@ void sl_ui_layout(sl_ui_model *m) {
             strcpy(l->title, sl_tr(SL_T_DISCONNECT_QUESTION));
             text(l, 320, 236, 30, sl_tr(SL_T_GAME_CONTINUES));
             row(l, 2, sl_tr(SL_T_DISCONNECT), SL_CONFIRM_STOP, 0);
-            break;
-        case SL_HELP:
-            strcpy(l->title, sl_tr(SL_T_HELP));
-            text(l, 320, 214, 30, sl_tr(SL_T_HELP_SELECT));
-            text(l, 320, 262, 30, sl_tr(SL_T_HELP_BACK));
-            text(l, 320, 310, 30, sl_tr(SL_T_HELP_SETTINGS));
-            text(l, 320, 358, 30, sl_tr(SL_T_HELP_START));
-            text(l, 320, 406, 30, sl_tr(SL_T_HELP_SWITCH));
-            text(l, 320, 470, 26, sl_tr(SL_T_AUTHOR));
-            l->labels[l->label_count - 1].muted = true;
-            {
-                char version[40];
-                snprintf(version, sizeof(version), sl_tr(SL_T_VERSION), NSL_APP_VERSION);
-                text(l, 320, 510, 24, version);
-                l->labels[l->label_count - 1].muted = true;
-            }
             break;
         case SL_FORGET:
             strcpy(l->title, sl_tr(SL_T_REMOVE_QUESTION));

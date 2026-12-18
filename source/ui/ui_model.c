@@ -347,10 +347,6 @@ static void action(sl_ui_model *m, sl_action a, int arg) {
         else if (m->page == SL_MENU && m->streaming)
             push(m, SL_STREAM_SETTINGS);
         break;
-    case SL_OPEN_HELP:
-        if (m->page == SL_HOME && !m->streaming && !sl_ui_adding_host(m))
-            push(m, SL_HELP);
-        break;
     case SL_OPEN_SHORTCUT:
         if (m->page == SL_APP_SETTINGS && !m->streaming)
             push(m, SL_SHORTCUT);

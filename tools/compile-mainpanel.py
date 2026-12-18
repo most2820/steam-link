@@ -7,8 +7,6 @@ ICONS = [
     ('play_button', 120, 120),
     ('settings_button', 96, 96),
     ('settings_button_hover', 96, 96),
-    ('help_button', 96, 96),
-    ('help_button_hover', 96, 96),
     ('computer_simple', 81, 64),
     ('game_controller_simple', 80, 56),
     ('steam_controller_simple', 80, 56),

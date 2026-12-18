@@ -1047,9 +1047,6 @@ static bool home_control(sl_ui_renderer *ur, const sl_ui_model *m, const sl_cont
     case SL_OPEN_SETTINGS:
         home_icon(ur, focused ? SL_MP_SETTINGS_HOVER : SL_MP_SETTINGS, box.x, box.y, 255);
         return true;
-    case SL_OPEN_HELP:
-        home_icon(ur, focused ? SL_MP_HELP_HOVER : SL_MP_HELP, box.x, box.y, 255);
-        return true;
     case SL_OPEN_MANUAL:
     case SL_OPEN_REMOTE_PAIR:
     case SL_BACK: {

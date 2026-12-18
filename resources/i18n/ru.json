@@ -48,7 +48,7 @@
   "DISCONNECT_QUESTION": "Отключить трансляцию?",
   "ENABLE_REMOTE_PLAY": "Включите Remote Play в Steam",
   "ENDING_GAME": "Завершение игры",
-  "END_GAME": "Завершить игру\nи отключиться",
+  "END_GAME": "Завершить игру и отключиться",
   "END_GAME_CONFIRM": "Завершить игру",
   "END_GAME_EXPLANATION": "Сначала сохранитесь.\nЗавершит игру на ПК и отключится.",
   "END_GAME_FAILED": "Не удалось подтвердить завершение игры. Проверьте ПК.",

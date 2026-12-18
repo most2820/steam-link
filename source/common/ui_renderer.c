@@ -1545,15 +1545,19 @@ static void draw_scene(sl_ui_renderer *r, const sl_ui_model *m, const sl_debug_s
         const char *label = footer ? c->label + 3 : c->label;
         if (c->disabled)
             ink = disabled_submenu ? disabled_ink : muted;
-        int x = c->x + (menu_row ? 78 : 24), width = c->w - (menu_row ? 110 : 48);
+        int x = c->x + (menu_row ? 70 : 24), width = c->w - (menu_row ? 82 : 48);
         bool centered = l->compact || tab || c->action == SL_START || c->action == SL_DIGIT ||
                         c->action == SL_SUBMIT || c->action == SL_ERASE || shoulder || footer;
         int value_width = c->value[0] ? text_width(r, c->value, 24) : 0;
-        int label_width = width - (c->kind == SL_CONTROL_TOGGLE ? 64 : 28);
+        int label_width = width - (c->kind == SL_CONTROL_TOGGLE ? 64
+                                   : c->kind == SL_CONTROL_SUBMENU ? 28 : 0);
         if (value_width)
             label_width -= value_width + 16;
-        if (menu_row)
+        if (menu_row) {
             width = label_width;
+            while (size > 24 && text_width(r, label, size) > width)
+                size -= 2;
+        }
         int measured = text_width(r, label, size);
         if (footer) {
             int group = measured + 48;

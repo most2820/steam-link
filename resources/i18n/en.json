@@ -48,7 +48,7 @@
   "DISCONNECT_QUESTION": "Disconnect stream?",
   "ENABLE_REMOTE_PLAY": "Enable Remote Play in Steam",
   "ENDING_GAME": "Ending game",
-  "END_GAME": "End game\nand disconnect",
+  "END_GAME": "End game and disconnect",
   "END_GAME_CONFIRM": "End game",
   "END_GAME_EXPLANATION": "Save your progress first.\nEnds the host game and disconnects.",
   "END_GAME_FAILED": "Could not confirm the game ended. Check your PC.",

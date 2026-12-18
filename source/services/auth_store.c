@@ -67,8 +67,8 @@ bool sl_auth_save(const sl_auth_store *s, const char *dir) {
     snprintf(tmp, sizeof(tmp), "%s/profile.tmp", dir);
     snprintf(backup, sizeof(backup), "%s/profile.bak", dir);
     disk_store d = {0};
-    memcpy(d.magic, "NSLUI05", 8);
-    d.version = 5;
+    memcpy(d.magic, "NSLUI06", 8);
+    d.version = 6;
     d.size = sizeof(d);
     d.data = *s;
     for (int i = 0; i < d.data.registry.count; ++i) {
@@ -99,6 +99,10 @@ int sl_auth_load(sl_auth_store *s, const char *dir) {
     sl_host_registry_init(&s->registry);
     s->sound = true;
     s->bitrate_kbps = 6000;
+    s->enable_hevc = true;
+    s->audio_buffer = 1;
+    s->show_stats = false;
+    s->adaptive_bitrate = false;
     char path[512];
     snprintf(path, sizeof(path), "%s/profile.bin", dir);
     FILE *f = fopen(path, "rb");
@@ -158,8 +162,27 @@ int sl_auth_load(sl_auth_store *s, const char *dir) {
                 d.data.bitrate_kbps = old.data.bitrate_kbps;
             }
         } else if (ok && !memcmp(magic, "NSLUI05", 8)) {
+            disk_store_v5 old;
+            ok = fread(&old, 1, sizeof(old), f) == sizeof(old) && fgetc(f) == EOF;
+            ok = ok && old.version == 5 && old.size == sizeof(old) &&
+                 old.checksum == checksum(&old.data, sizeof(old.data));
+            if (ok) {
+                d.data.device_id = old.data.device_id;
+                memcpy(d.data.secret, old.data.secret, sizeof(d.data.secret));
+                memcpy(d.data.device_name, old.data.device_name, sizeof(d.data.device_name));
+                d.data.registry = old.data.registry;
+                d.data.quality = old.data.quality;
+                d.data.sound = old.data.sound;
+                d.data.bitrate_kbps = old.data.bitrate_kbps;
+                d.data.unreliable_fec = old.data.unreliable_fec;
+                d.data.enable_hevc = true;
+                d.data.audio_buffer = 1;
+                d.data.show_stats = false;
+                d.data.adaptive_bitrate = false;
+            }
+        } else if (ok && !memcmp(magic, "NSLUI06", 8)) {
             ok = fread(&d, 1, sizeof(d), f) == sizeof(d) && fgetc(f) == EOF;
-            ok = ok && d.version == 5 && d.size == sizeof(d) &&
+            ok = ok && d.version == 6 && d.size == sizeof(d) &&
                  d.checksum == checksum(&d.data, sizeof(d.data));
         } else {
             ok = false;

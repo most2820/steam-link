@@ -26,6 +26,7 @@ typedef uint8_t (*sl_video_cpu_count_fn)(void);
 typedef struct sl_video_config {
     unsigned width, height;
     bool hardware;
+    bool hevc;
     sl_video_info_fn info;
     void *info_context;
     /* Platform CPU input, queried only for a slice-thread-capable codec.
@@ -116,6 +117,7 @@ typedef struct sl_video_counters {
     uint64_t submits, submit_bytes, submit_long, submit_gap_max_us;
 } sl_video_counters;
 bool sl_video_read_counters(sl_video_pipeline *, sl_video_key, sl_video_counters *);
+bool sl_video_hevc_available(void);
 
 /* Product scheduling metadata, no frame references. Reader cursor is per epoch. */
 #define SL_PUBLICATIONS 128

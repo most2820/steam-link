@@ -226,6 +226,8 @@ void sl_media_collect(void);
 
 void sl_media_allow_video(void);
 
+void sl_media_set_audio_buffer(uint32_t mode);
+
 #if NSL_DIAGNOSTICS
 /* Main-thread baseline toggle; resets the controller, never decoder state. */
 void sl_media_adaptive_pacing(bool enabled);

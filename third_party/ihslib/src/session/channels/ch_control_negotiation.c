@@ -172,11 +172,20 @@ static void OnNegotiationInit(IHS_SessionChannel *channel, const CNegotiationIni
         }
     }
     EStreamVideoCodec videoCodec = k_EStreamVideoCodecNone;
-    for (size_t i = 0; i < message->n_supported_video_codecs; ++i) {
-        EStreamVideoCodec codec = message->supported_video_codecs[i];
-        if (codec == k_EStreamVideoCodecH264 || (codec == k_EStreamVideoCodecHEVC && hevcAvailable)) {
-            videoCodec = codec;
-            break;
+    if (hevcAvailable) {
+        for (size_t i = 0; i < message->n_supported_video_codecs; ++i) {
+            if (message->supported_video_codecs[i] == k_EStreamVideoCodecHEVC) {
+                videoCodec = k_EStreamVideoCodecHEVC;
+                break;
+            }
+        }
+    }
+    if (videoCodec == k_EStreamVideoCodecNone) {
+        for (size_t i = 0; i < message->n_supported_video_codecs; ++i) {
+            if (message->supported_video_codecs[i] == k_EStreamVideoCodecH264) {
+                videoCodec = k_EStreamVideoCodecH264;
+                break;
+            }
         }
     }
     if (message->has_os_type)

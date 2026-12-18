@@ -301,6 +301,9 @@ static void configure_threads(AVCodecContext *context, const AVCodec *codec,
         context->thread_type = FF_THREAD_SLICE;
     }
 }
+bool sl_video_hevc_available(void) {
+    return avcodec_find_decoder(AV_CODEC_ID_HEVC) != NULL;
+}
 bool sl_video_open(sl_video_pipeline *p, sl_video_key key, const sl_video_config *config) {
     return sl_video_open_ex(p, key, config) == SL_VIDEO_OPEN_READY;
 }
@@ -344,7 +347,8 @@ sl_video_open_result sl_video_open_ex(sl_video_pipeline *p, sl_video_key key, co
         return admissible ? SL_VIDEO_OPEN_UNAVAILABLE : SL_VIDEO_OPEN_GUARD;
     }
     sl_video_open_result failure = SL_VIDEO_OPEN_GUARD;
-    const AVCodec *codec = avcodec_find_decoder(AV_CODEC_ID_H264);
+    enum AVCodecID codec_id = config->hevc ? AV_CODEC_ID_HEVC : AV_CODEC_ID_H264;
+    const AVCodec *codec = avcodec_find_decoder(codec_id);
     if (!codec) {
         failure = SL_VIDEO_OPEN_UNAVAILABLE;
         goto fail;
@@ -417,7 +421,7 @@ sl_video_open_result sl_video_open_ex(sl_video_pipeline *p, sl_video_key key, co
         failure = opened == AVERROR(ENOMEM) ? SL_VIDEO_OPEN_GUARD : SL_VIDEO_OPEN_UNAVAILABLE;
         goto fail;
     }
-    d->parser = av_parser_init(AV_CODEC_ID_H264);
+    d->parser = av_parser_init(codec_id);
     if (!d->parser) goto fail;
     d->parser->flags |= PARSER_FLAG_COMPLETE_FRAMES;
     d->occupied = true;

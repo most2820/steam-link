@@ -19,30 +19,35 @@ static void text(sl_layout *l, int x, int y, int size, const char *s) {
 }
 static sl_control_kind control_kind(sl_action action) {
     switch (action) {
-    case SL_OPEN_SETTINGS:
-    case SL_OPEN_AV_SETTINGS:
-    case SL_OPEN_NETWORK_SETTINGS:
-    case SL_OPEN_HOST_SETTINGS:
-    case SL_OPEN_APP_SETTINGS:
-    case SL_OPEN_GUIDE_KEY:
-    case SL_OPEN_ADD:
-    case SL_OPEN_REMOTE_PAIR:
-    case SL_OPEN_MANUAL:
-    case SL_OPEN_QUALITY:
-    case SL_OPEN_RESOLUTION:
-    case SL_OPEN_BANDWIDTH:
-    case SL_OPEN_LANGUAGE:
-        return SL_CONTROL_SUBMENU;
     case SL_SOUND:
     case SL_FEC:
+    case SL_HEVC:
+    case SL_SHOW_STATS:
+    case SL_ADAPTIVE_BITRATE:
     case SL_UPDATE_CHECK:
         return SL_CONTROL_TOGGLE;
     case SL_SET_QUALITY:
     case SL_SET_RESOLUTION:
     case SL_SET_BANDWIDTH:
+    case SL_SET_AUDIO_BUFFER:
     case SL_SET_LANGUAGE:
     case SL_SET_GUIDE_KEY:
         return SL_CONTROL_RADIO;
+    case SL_OPEN_QUALITY:
+    case SL_OPEN_RESOLUTION:
+    case SL_OPEN_BANDWIDTH:
+    case SL_OPEN_AUDIO_BUFFER:
+    case SL_OPEN_LANGUAGE:
+    case SL_OPEN_GUIDE_KEY:
+    case SL_OPEN_SETTINGS:
+    case SL_OPEN_AV_SETTINGS:
+    case SL_OPEN_NETWORK_SETTINGS:
+    case SL_OPEN_HOST_SETTINGS:
+    case SL_OPEN_APP_SETTINGS:
+    case SL_OPEN_ADD:
+    case SL_OPEN_REMOTE_PAIR:
+    case SL_OPEN_MANUAL:
+        return SL_CONTROL_SUBMENU;
     case SL_SKIP_UPDATE:
         return SL_CONTROL_CHECKBOX;
     default:
@@ -76,6 +81,7 @@ static bool settings_page(const sl_ui_model *m) {
     case SL_QUALITY:
     case SL_RESOLUTION:
     case SL_BANDWIDTH:
+    case SL_AUDIO_BUFFER:
     case SL_LANGUAGE:
     case SL_GUIDE_KEY:
     case SL_MENU:
@@ -86,7 +92,7 @@ static bool settings_page(const sl_ui_model *m) {
 }
 static bool settings_choice(const sl_ui_model *m) {
     return m->page == SL_QUALITY || m->page == SL_RESOLUTION || m->page == SL_BANDWIDTH ||
-           m->page == SL_LANGUAGE || m->page == SL_GUIDE_KEY;
+           m->page == SL_AUDIO_BUFFER || m->page == SL_LANGUAGE || m->page == SL_GUIDE_KEY;
 }
 static void row(sl_layout *l, int n, const char *s, sl_action a, int arg) {
     button(l, 100 + n, 320, 205 + n * 88, 640, 72, s, a, arg, false);
@@ -189,8 +195,9 @@ void sl_ui_layout(sl_ui_model *m) {
             value_row(l, 1, sl_tr(SL_T_BANDWIDTH), SL_OPEN_BANDWIDTH, rate);
             row(l, 2, sl_tr(SL_T_SOUND), SL_SOUND, 0);
             row(l, 3, sl_tr(SL_T_ERROR_CORRECTION), SL_FEC, 0);
-            text(l, 320, 540, 22, sl_tr(SL_T_APPLY_NEXT_STREAM));
-            l->labels[l->label_count - 1].muted = true;
+            row(l, 4, "HEVC (H.265)", SL_HEVC, 0);
+            row(l, 5, "Adaptive Bitrate", SL_ADAPTIVE_BITRATE, 0);
+            row(l, 6, "Show Stats Overlay", SL_SHOW_STATS, 0);
             break;
         }
         case SL_NETWORK_RESULT: {
@@ -268,6 +275,7 @@ void sl_ui_layout(sl_ui_model *m) {
                       : m->resolution == SL_RESOLUTION_720 ? "720p"
                                                            : sl_tr(SL_T_RESOLUTION_AUTO));
             row(l, 2, sl_tr(SL_T_SOUND), SL_SOUND, 0);
+            row(l, 3, "HEVC (H.265)", SL_HEVC, 0);
             break;
         }
         case SL_NETWORK_SETTINGS: {
@@ -281,7 +289,8 @@ void sl_ui_layout(sl_ui_model *m) {
                 snprintf(rate, sizeof(rate), "%g Mbps", m->store.bitrate_kbps / 1000.0);
             value_row(l, 0, sl_tr(SL_T_BANDWIDTH), SL_OPEN_BANDWIDTH, rate);
             row(l, 1, sl_tr(SL_T_ERROR_CORRECTION), SL_FEC, 0);
-            row(l, 2, sl_tr(SL_T_NETWORK_TEST), SL_RUN_NETWORK_TEST, 0);
+            row(l, 2, "Adaptive Bitrate", SL_ADAPTIVE_BITRATE, 0);
+            row(l, 3, sl_tr(SL_T_NETWORK_TEST), SL_RUN_NETWORK_TEST, 0);
             l->controls[l->count - 1].disabled = !h || !sl_host_online(h, m->now);
             break;
         }
@@ -332,8 +341,11 @@ void sl_ui_layout(sl_ui_model *m) {
             row(l, 1, "6 Mbps", SL_SET_BANDWIDTH, 6000);
             row(l, 2, "10 Mbps", SL_SET_BANDWIDTH, 10000);
             row(l, 3, "20 Mbps", SL_SET_BANDWIDTH, 20000);
-            row(l, 4, sl_tr(SL_T_BANDWIDTH_AUTO), SL_SET_BANDWIDTH, -1);
-            row(l, 5, sl_tr(SL_T_BANDWIDTH_UNLIMITED), SL_SET_BANDWIDTH, 0);
+            row(l, 4, "30 Mbps", SL_SET_BANDWIDTH, 30000);
+            row(l, 5, "40 Mbps", SL_SET_BANDWIDTH, 40000);
+            row(l, 6, "50 Mbps", SL_SET_BANDWIDTH, 50000);
+            row(l, 7, sl_tr(SL_T_BANDWIDTH_AUTO), SL_SET_BANDWIDTH, -1);
+            row(l, 8, sl_tr(SL_T_BANDWIDTH_UNLIMITED), SL_SET_BANDWIDTH, 0);
             break;
         case SL_QUALITY:
             strcpy(l->title, sl_tr(SL_T_QUALITY));
@@ -584,6 +596,18 @@ void sl_ui_layout(sl_ui_model *m) {
                     c->y = 184 + row_i * 234;
                     c->w = 580;
                     c->h = 210;
+                } else if (m->page == SL_BANDWIDTH) {
+                    int col = index % 2, row_i = index / 2;
+                    c->x = 48 + col * 604;
+                    c->y = 174 + row_i * 96;
+                    c->w = 580;
+                    c->h = 84;
+                } else if (m->page == SL_STREAM_SETTINGS) {
+                    int col = index % 2, row_i = index / 2;
+                    c->x = 48 + col * 604;
+                    c->y = 174 + row_i * 120;
+                    c->w = 580;
+                    c->h = 100;
                 } else if (settings_choice(m)) {
                     c->x = 48;
                     c->y = 184 + index * 84;

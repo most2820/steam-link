@@ -10,11 +10,15 @@ typedef struct sl_auth_store {
     bool sound;
     uint32_t bitrate_kbps; /* int32 desired_bitrate_kbps bit pattern; -1 automatic, 0 unlimited. */
     bool unreliable_fec;
+    bool enable_hevc;
+    bool show_stats;
+    bool adaptive_bitrate;
+    uint32_t audio_buffer; /* 0: low, 1: normal, 2: high */
 } sl_auth_store;
 /* Values offered by the manual menu; a received full config can use other int32 values. */
 static inline bool sl_bitrate_valid(uint32_t kbps) {
     return kbps == 0 || kbps == UINT32_MAX || kbps == 4000 || kbps == 6000 || kbps == 10000 ||
-           kbps == 20000;
+           kbps == 20000 || kbps == 30000 || kbps == 40000 || kbps == 50000;
 }
 /* 0 loaded, 1 created, negative: corrupt/unreadable; never replaces corrupt identity. */
 int sl_auth_load(sl_auth_store *store, const char *directory);

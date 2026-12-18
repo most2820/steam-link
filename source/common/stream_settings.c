@@ -9,9 +9,9 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-enum { EDIT_QUALITY = 1, EDIT_BITRATE = 2, EDIT_FEC = 4 };
+enum { EDIT_QUALITY = 1, EDIT_BITRATE = 2, EDIT_FEC = 4, EDIT_HEVC = 8, EDIT_STATS = 16, EDIT_ADAPTIVE = 32, EDIT_AUDIO_BUFFER = 64 };
 static sl_stream_preferences preferences(const sl_auth_store *view) {
-    return (sl_stream_preferences){view->quality, view->bitrate_kbps, view->unreliable_fec};
+    return (sl_stream_preferences){view->quality, view->bitrate_kbps, view->unreliable_fec, view->enable_hevc, view->show_stats, view->adaptive_bitrate, view->audio_buffer};
 }
 static uint8_t *pack(const CStreamingClientConfig *config, size_t *size) {
     *size = cstreaming_client_config__get_packed_size(config);
@@ -49,6 +49,8 @@ bool sl_stream_settings_init(sl_stream_settings *s, const sl_auth_store *legacy)
         s->config->has_enable_unreliable_fec = true;
         s->config->enable_unreliable_fec = true;
     }
+    s->config->has_enable_video_hevc = true;
+    s->config->enable_video_hevc = legacy->enable_hevc;
     s->dirty = true; /* One-time migration when the full file is absent. */
     return true;
 }
@@ -166,6 +168,8 @@ void sl_stream_settings_project(const sl_stream_settings *s, sl_auth_store *view
                                                                       : 0;
     view->bitrate_kbps = (uint32_t)s->config->desired_bitrate_kbps;
     view->unreliable_fec = s->config->enable_unreliable_fec;
+    if (s->config->has_enable_video_hevc)
+        view->enable_hevc = s->config->enable_video_hevc;
 }
 void sl_stream_settings_preview(sl_auth_store *view, const char *directory) {
     sl_stream_settings settings;
@@ -199,7 +203,11 @@ void sl_stream_settings_note_ui(sl_stream_settings *s, const sl_auth_store *view
     pthread_mutex_lock(&s->lock);
     unsigned mask = (now.quality != s->previous_ui.quality ? EDIT_QUALITY : 0) |
                     (now.bitrate_kbps != s->previous_ui.bitrate_kbps ? EDIT_BITRATE : 0) |
-                    (now.unreliable_fec != s->previous_ui.unreliable_fec ? EDIT_FEC : 0);
+                    (now.unreliable_fec != s->previous_ui.unreliable_fec ? EDIT_FEC : 0) |
+                    (now.enable_hevc != s->previous_ui.enable_hevc ? EDIT_HEVC : 0) |
+                    (now.show_stats != s->previous_ui.show_stats ? EDIT_STATS : 0) |
+                    (now.adaptive_bitrate != s->previous_ui.adaptive_bitrate ? EDIT_ADAPTIVE : 0) |
+                    (now.audio_buffer != s->previous_ui.audio_buffer ? EDIT_AUDIO_BUFFER : 0);
     s->previous_ui = now;
     if (mask) {
         s->edit = now;
@@ -207,7 +215,7 @@ void sl_stream_settings_note_ui(sl_stream_settings *s, const sl_auth_store *view
         uint64_t order = ++s->sequence;
         s->ui_revision = order;
         atomic_store(&s->published_revision, s->sequence);
-        for (unsigned i = 0; i < 3; ++i)
+        for (unsigned i = 0; i < 7; ++i)
             if (mask & (1u << i))
                 s->edit_order[i] = order;
     }
@@ -233,6 +241,11 @@ static bool edit_preferences(sl_stream_settings *s, unsigned mask, sl_stream_pre
         s->config->has_enable_unreliable_fec = true;
         changed = true;
     }
+    if ((mask & EDIT_HEVC) && s->config->enable_video_hevc != prefs.enable_hevc) {
+        s->config->enable_video_hevc = prefs.enable_hevc;
+        s->config->has_enable_video_hevc = true;
+        changed = true;
+    }
     return changed;
 }
 bool sl_stream_settings_drain(sl_stream_settings *s) {
@@ -242,7 +255,7 @@ bool sl_stream_settings_drain(sl_stream_settings *s) {
     uint64_t config_order = s->config_order;
     unsigned before = 0, after = 0, mask = s->edit_mask;
     sl_stream_preferences prefs = s->edit;
-    for (unsigned i = 0; i < 3; ++i)
+    for (unsigned i = 0; i < 7; ++i)
         if (mask & (1u << i)) {
             if (wire && (int64_t)(s->edit_order[i] - config_order) > 0)
                 after |= 1u << i;

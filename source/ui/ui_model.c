@@ -630,6 +630,24 @@ static void action(sl_ui_model *m, sl_action a, int arg) {
             emit(m, SL_CMD_SAVE);
         }
         break;
+    case SL_HEVC:
+        if ((m->page == SL_AV_SETTINGS && !m->streaming) || m->page == SL_STREAM_SETTINGS) {
+            m->store.enable_hevc = !m->store.enable_hevc;
+            emit(m, SL_CMD_SAVE);
+        }
+        break;
+    case SL_SHOW_STATS:
+        if (m->page == SL_STREAM_SETTINGS) {
+            m->store.show_stats = !m->store.show_stats;
+            emit(m, SL_CMD_SAVE);
+        }
+        break;
+    case SL_ADAPTIVE_BITRATE:
+        if ((m->page == SL_NETWORK_SETTINGS && !m->streaming) || m->page == SL_STREAM_SETTINGS) {
+            m->store.adaptive_bitrate = !m->store.adaptive_bitrate;
+            emit(m, SL_CMD_SAVE);
+        }
+        break;
     case SL_RETRY:
         if (m->page == SL_ERROR && !m->ending_game && !m->cancel_only_error) {
             m->pairing_code[0] = 0;
@@ -654,6 +672,8 @@ void sl_ui_action(sl_ui_model *m, sl_action a, int arg) {
     uint32_t quality = m->store.quality;
     bool sound = m->store.sound, leaving = m->leaving;
     bool fec = m->store.unreliable_fec, update_check = m->update_check;
+    bool enable_hevc = m->store.enable_hevc, show_stats = m->store.show_stats;
+    bool adaptive_bitrate = m->store.adaptive_bitrate;
     bool skip_update = m->skip_update;
     sl_guide_key guide_key = m->guide_key;
     sl_language language = sl_i18n_language();
@@ -665,6 +685,8 @@ void sl_ui_action(sl_ui_model *m, sl_action a, int arg) {
         cue = a == SL_BACK || a == SL_CONFIRM_STOP || a == SL_CONFIRM_EXIT ? SL_CUE_BACK
                                                                            : SL_CUE_CONFIRM;
     else if (sound != m->store.sound || fec != m->store.unreliable_fec ||
+             enable_hevc != m->store.enable_hevc || show_stats != m->store.show_stats ||
+             adaptive_bitrate != m->store.adaptive_bitrate ||
              update_check != m->update_check || skip_update != m->skip_update ||
              guide_key != m->guide_key ||
              quality != m->store.quality ||

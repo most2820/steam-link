@@ -14,6 +14,10 @@ int sl_audio_jitter_queued(const sl_audio_jitter *j) {
 }
 
 bool sl_audio_jitter_init(sl_audio_jitter *j, int frequency, int channels) {
+    return sl_audio_jitter_init_ex(j, frequency, channels, 1);
+}
+
+bool sl_audio_jitter_init_ex(sl_audio_jitter *j, int frequency, int channels, uint32_t buffer_mode) {
     if (!j || frequency < 1000 || frequency > 192000 || channels < 1 || channels > 8)
         return false;
     memset(j, 0, sizeof(*j));
@@ -22,8 +26,15 @@ bool sl_audio_jitter_init(sl_audio_jitter *j, int frequency, int channels) {
         return false;
     /* BOpenAudio @7bed44..7bedb0 overrides constructor defaults. */
     static const int milliseconds[9] = {70, 80, 60, 40, 10, 500, 50, 5, 10};
-    for (int i = 0; i < 9; ++i)
-        j->params[i] = frequency * milliseconds[i] / 1000;
+    int scale = buffer_mode == 0 ? 75 : buffer_mode == 2 ? 150 : 100;
+    for (int i = 0; i < 9; ++i) {
+        if (i < 4) {
+            long long ms_scaled = (long long)milliseconds[i] * scale;
+            j->params[i] = (int)((long long)frequency * ms_scaled / 100000);
+        } else {
+            j->params[i] = frequency * milliseconds[i] / 1000;
+        }
+    }
     j->params[9] = 1;
     j->channels = channels;
     j->priming = true;

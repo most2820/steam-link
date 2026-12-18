@@ -1,3 +1,4 @@
+#include "video_pipeline.h"
 #include "platform/runtime.h"
 #ifndef NSL_HAVE_SNS
 #define NSL_HAVE_SNS 0
@@ -862,7 +863,7 @@ static void configuring(IHS_Session *s, IHS_SessionConfig *c, void *ctx) {
     diagnostic_phase("ihs_configuring", 0);
     /* The full saved config supplies preferences. Only apply actual platform
      * limits here; copying legacy command defaults would erase saved fields. */
-    c->enableHevc = false;
+    c->enableHevc = sl_video_hevc_available() && r->settings.config->enable_video_hevc;
     if (!c->maxWidth || c->maxWidth > r->stream_limits.width)
         c->maxWidth = r->stream_limits.width;
     if (!c->maxHeight || c->maxHeight > r->stream_limits.height)
@@ -993,17 +994,23 @@ static void client_config_changed(IHS_Session *session, const uint8_t *wire, siz
 }
 static bool same_preferences(sl_stream_preferences a, sl_stream_preferences b) {
     return a.quality == b.quality && a.bitrate_kbps == b.bitrate_kbps &&
-           a.unreliable_fec == b.unreliable_fec;
+           a.unreliable_fec == b.unreliable_fec && a.enable_hevc == b.enable_hevc &&
+           a.show_stats == b.show_stats && a.adaptive_bitrate == b.adaptive_bitrate &&
+           a.audio_buffer == b.audio_buffer;
 }
 static void sync_stream_settings(sl_runtime *r, bool refresh) {
     bool changed = sl_stream_settings_drain(&r->settings);
     if (!changed && !refresh)
         return;
     sl_stream_preferences before = {r->store.quality, r->store.bitrate_kbps,
-                                    r->store.unreliable_fec};
+                                    r->store.unreliable_fec, r->store.enable_hevc,
+                                    r->store.show_stats, r->store.adaptive_bitrate,
+                                    r->store.audio_buffer};
     sl_stream_settings_project(&r->settings, &r->store);
     sl_stream_preferences after = {r->store.quality, r->store.bitrate_kbps,
-                                   r->store.unreliable_fec};
+                                   r->store.unreliable_fec, r->store.enable_hevc,
+                                   r->store.show_stats, r->store.adaptive_bitrate,
+                                   r->store.audio_buffer};
     if (r->settings.dirty && !sl_stream_settings_save(&r->settings, sl_system_data_dir()))
         sl_log("settings: full configuration save failed");
     if (!same_preferences(before, after) && !sl_auth_save(&r->store, sl_system_data_dir()))
@@ -1013,6 +1020,7 @@ static void sync_stream_settings(sl_runtime *r, bool refresh) {
     r->settings_view_revision = r->settings.applied_revision;
     r->settings_view_ready = true;
     pthread_mutex_unlock(&r->lock);
+    sl_media_set_audio_buffer(r->store.audio_buffer);
 }
 #if NSL_HAVE_SNS
 static void session_finalized(IHS_Session *session, void *ctx) {
@@ -1841,7 +1849,7 @@ static bool launch_session(sl_runtime *r, IHS_SessionInfo info) {
         .decoderInfo = platform.decoder_info,
         /* Actual SDK thread metadata is reported by get_format, not guessed here. */
         .hasVideoDecoderCapabilities = true,
-        .supportsVideoHevc = false, /* The runtime's validated pipeline is H264. */
+        .supportsVideoHevc = sl_video_hevc_available() && r->store.enable_hevc,
         .maximumDecodeBitrateKbps = platform.maximum_decode_bitrate_kbps,
         .maximumBurstBitrateKbps = platform.maximum_burst_bitrate_kbps,
         .hasSystemCanSuspend = true,
@@ -1941,10 +1949,10 @@ static bool request_stream(sl_runtime *r, bool network_test) {
     if (!network_test) {
         unsigned height = sl_resolution_height(r->resolution, sl_system_docked());
         r->stream_limits = (sl_stream_request_limits){
-            .width = height * 16 / 9, .height = height, .fps = 60, .force_resolution = true};
+            .width = height * 16 / 9, .height = height, .fps = 60, .hevc = sl_video_hevc_available() && r->store.enable_hevc, .force_resolution = true};
         char line[128];
-        snprintf(line, sizeof(line), "video request: %ux%u fps<=60 H264 selection=%u test_force=%d",
-                 r->stream_limits.width, r->stream_limits.height, (unsigned)r->resolution,
+        snprintf(line, sizeof(line), "video request: %ux%u fps<=60 %s selection=%u test_force=%d",
+                 r->stream_limits.width, r->stream_limits.height, r->stream_limits.hevc ? "HEVC" : "H264", (unsigned)r->resolution,
                  NSL_TEST_FORCE_1080);
         sl_log(line);
     }
@@ -2301,7 +2309,6 @@ static void sample(sl_runtime *r, uint64_t now) {
     pthread_mutex_lock(&r->lock);
     sl_launch_frame(&r->launch, s.displayed_frames);
     pthread_mutex_unlock(&r->lock);
-#if NSL_DIAGNOSTICS
     if (r->session) {
         IHS_SessionGetReliabilityStats(r->session, &s.reliability);
         IHS_HIDSDLLastSubmitted sent = {0};
@@ -2320,16 +2327,16 @@ static void sample(sl_runtime *r, uint64_t now) {
     if (r->last_diag && now > r->last_diag && s.displayed_frames >= p->displayed_frames)
         snprintf(d.values[0], 64, sl_tr(SL_T_FPS),
                  (s.displayed_frames - p->displayed_frames) * 1000.0 / (now - r->last_diag));
+#if NSL_DIAGNOSTICS
     if (s.render.samples > p->render.samples)
         snprintf(d.values[1], 64, sl_tr(SL_T_MS),
                  (s.render.age_us - p->render.age_us) / 1000.0 /
                      (s.render.samples - p->render.samples));
-    if (s.decode_samples > p->decode_samples && s.render.samples > p->render.samples)
+#endif
+    if (s.decode_samples > p->decode_samples)
         snprintf(d.values[2], 64, sl_tr(SL_T_DECODE_MS),
                  (s.decode_us_total - p->decode_us_total) / 1000.0 /
-                     (s.decode_samples - p->decode_samples),
-                 (s.render.prep_us - p->render.prep_us) / 1000.0 /
-                     (s.render.samples - p->render.samples));
+                     (s.decode_samples - p->decode_samples), 0.0);
     if (s.audio_active && s.audio_frequency && s.audio_channels)
         snprintf(d.values[3], 64, sl_tr(SL_T_AUDIO_MS),
                  s.audio_queued_bytes * 1000.0 / (s.audio_frequency * s.audio_channels * 2));
@@ -2339,7 +2346,6 @@ static void sample(sl_runtime *r, uint64_t now) {
     pthread_mutex_lock(&r->lock);
     r->debug = d;
     pthread_mutex_unlock(&r->lock);
-#endif
     if (r->session && s.session_id == r->session_id && s.render_failed) {
         fail(r, s.last_error);
         stop_session(r);

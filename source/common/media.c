@@ -67,6 +67,11 @@ static pthread_mutex_t audio_lock;
 /* Callback never takes audio_lock/state_lock. Close/join precedes jitter destruction. */
 static pthread_mutex_t audio_jitter_lock;
 static sl_audio_jitter audio_jitter;
+static atomic_uint audio_buffer_mode = 1;
+
+void sl_media_set_audio_buffer(uint32_t mode) {
+    atomic_store(&audio_buffer_mode, mode);
+}
 
 static sl_video_pipeline *video;
 static sl_video_frame *current_frame;
@@ -1200,15 +1205,17 @@ static void video_decoder_info(void *context, const char *description, unsigned 
 }
 static int media_video_start_tracked(IHS_Session *session, const IHS_VideoEpochInfo *epoch,
                                       const IHS_StreamVideoConfig *config, bool deferred_formats) {
-    if (!video || config->codec != IHS_StreamVideoCodecH264)
+    if (!video || (config->codec != IHS_StreamVideoCodecH264 && config->codec != IHS_StreamVideoCodecHEVC))
+        return -1;
+    if (config->codec == IHS_StreamVideoCodecHEVC && !sl_video_hevc_available())
         return -1;
     sl_video_reap(video);
     video_feedback_context info = {.session = session, .epoch = epoch};
-    /* Original AVCodec keeps protocol codec_data in the decoder configuration;
-     * it does not map those bytes to SDK extradata (protocol reference §106). */
+    bool is_hevc = config->codec == IHS_StreamVideoCodecHEVC;
     sl_video_config decoder = {.width = config->width,
                                .height = config->height,
                                .hardware = IHS_SessionVideoHardwareDecodingEnabled(session),
+                               .hevc = is_hevc,
                                .info = video_decoder_info, .info_context = &info,
                                .cpu_count = sl_system_video_cpu_count,
                                .deferred_formats = deferred_formats,
@@ -1237,7 +1244,8 @@ static int media_video_start_tracked(IHS_Session *session, const IHS_VideoEpochI
     bool hardware = sl_video_has_hardware_context(video, key);
     pthread_mutex_lock(&state_lock);
     snapshot.video_active = true;
-    snprintf(snapshot.decoder, sizeof(snapshot.decoder), "h264 %s%s",
+    snprintf(snapshot.decoder, sizeof(snapshot.decoder), "%s %s%s",
+             is_hevc ? "hevc" : "h264",
              hardware ? "nvtegra" : "software",
              opened == SL_VIDEO_OPEN_UNAVAILABLE ? " pending" : "");
     snapshot.last_error[0] = 0;
@@ -1365,7 +1373,7 @@ int stream_media_audio_prepare(IHS_Session *session, const IHS_StreamAudioConfig
     sl_audio_suspend();
     audio_frequency = want.freq;
     audio_channels = want.channels;
-    if (!sl_audio_jitter_init(&audio_jitter, want.freq, want.channels)) {
+    if (!sl_audio_jitter_init_ex(&audio_jitter, want.freq, want.channels, atomic_load(&audio_buffer_mode))) {
         sl_audio_init();
         pthread_mutex_unlock(&audio_lock);
         media_set_error("audio jitter allocation failed");

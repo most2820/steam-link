@@ -24,6 +24,7 @@ typedef struct sl_audio_jitter {
 /* Official float jitter strategy (§73). Caller serializes Push/Pop/Destroy.
  * Initialization allocates once; Push and Pop allocate/log nothing. */
 bool sl_audio_jitter_init(sl_audio_jitter *, int frequency, int channels);
+bool sl_audio_jitter_init_ex(sl_audio_jitter *, int frequency, int channels, uint32_t buffer_mode);
 void sl_audio_jitter_destroy(sl_audio_jitter *);
 int sl_audio_jitter_queued(const sl_audio_jitter *);
 int sl_audio_jitter_push(sl_audio_jitter *, const float *, int frames);

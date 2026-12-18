@@ -8,6 +8,8 @@ on:
 
 permissions:
   contents: write
+  pages: write
+  id-token: write
 
 concurrency:
   group: build-release-${{ github.repository }}
@@ -89,6 +91,21 @@ jobs:
       - name: Generate checksum
         run: sha256sum steam-link.nro > SHA256SUMS.txt
 
+      - name: Prepare update site
+        run: |
+          set -e
+          dir="site/releases/v${{ needs.version.outputs.value }}"
+          mkdir -p "$dir"
+          cp steam-link.nro SHA256SUMS.txt "$dir/"
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
       - name: Upload NRO artifact
         uses: actions/upload-artifact@v4
         with:
@@ -98,9 +115,36 @@ jobs:
             SHA256SUMS.txt
           if-no-files-found: error
 
-  release:
+  deploy-pages:
     if: github.event_name == 'push'
     needs: [version, build]
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy update files to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+      - name: Verify update file is live
+        run: |
+          set -e
+          url="https://most2820.github.io/steam-link/releases/v${{ needs.version.outputs.value }}/steam-link.nro"
+          for attempt in $(seq 1 24); do
+            code="$(curl -sS -o /dev/null -w '%{http_code}' --head --max-time 15 "$url" || true)"
+            if [ "$code" = "200" ]; then
+              echo "Live: $url"
+              exit 0
+            fi
+            echo "Attempt $attempt: HTTP $code"
+            sleep 5
+          done
+          echo "Update file did not become live: $url"
+          exit 1
+
+  release:
+    if: github.event_name == 'push'
+    needs: [version, build, deploy-pages]
     runs-on: ubuntu-latest
     steps:
       - name: Download NRO artifact

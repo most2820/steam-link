@@ -20,6 +20,8 @@
 #include <unistd.h>
 
 #define GITHUB_API_URL "https://api.github.com/repos/most2820/steam-link/releases/latest"
+#define RELEASE_SITE_URL "https://most2820.github.io/steam-link/releases"
+#define RELEASE_SITE_HOST "most2820.github.io"
 #define NRO_ASSET_NAME "steam-link.nro"
 #define SUMS_ASSET_NAME "SHA256SUMS.txt"
 #define UPDATE_USER_AGENT "SteamLink/" NSL_SEMANTIC_VERSION
@@ -86,7 +88,7 @@ static void update_ca_prepare(sl_updater *u) {
 #endif
 }
 static bool release_assets_url(const char *url) {
-    static const char host[] = "release-assets.githubusercontent.com";
+    static const char host[] = RELEASE_SITE_HOST;
     const char *p = url ? strstr(url, "://") : NULL;
     if (!p)
         return false;
@@ -312,7 +314,18 @@ bool sl_update_parse_release(const unsigned char *json, size_t size, sl_update_r
             strcpy(out->sums_url, url);
         }
     }
-    return out->nro_url[0] != '\0';
+    if (!out->nro_url[0])
+        return false;
+    char url[512];
+    int n = snprintf(url, sizeof(url), "%s/v%s/%s", RELEASE_SITE_URL, out->version, NRO_ASSET_NAME);
+    if (n <= 0 || (size_t)n >= sizeof(url))
+        return false;
+    strcpy(out->nro_url, url);
+    n = snprintf(url, sizeof(url), "%s/v%s/%s", RELEASE_SITE_URL, out->version, SUMS_ASSET_NAME);
+    if (n <= 0 || (size_t)n >= sizeof(url))
+        return false;
+    strcpy(out->sums_url, url);
+    return true;
 }
 
 static int hex_value(unsigned char c) {

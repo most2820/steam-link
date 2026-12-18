@@ -1,8 +1,5 @@
 # Steam Link for Nintendo Switch
 
-Автор: most2820.
-Версия: 1.0.0.
-
 Клиент Steam Remote Play для Nintendo Switch, написанный с нуля на C++17.
 Обнаружение ПК в локальной сети, сопряжение по PIN, приём видео H.264/H.265
 (аппаратный декодер NVDEC через FFmpeg с программным fallback), звук Opus через

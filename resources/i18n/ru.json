@@ -201,6 +201,7 @@
   "UPDATE_DESCRIPTION": "Доступна версия %s.\nУ вас версия %s.",
   "UPDATE_DONE": "Обновлено до %s.\nSteam Link перезапускается...",
   "UPDATE_FAILED_DOWNLOAD": "Ошибка загрузки.\nПроверьте соединение.",
+  "UPDATE_FAILED_DOWNLOAD_CODE": "Ошибка загрузки (код %d).\nПроверьте соединение.",
   "UPDATE_FAILED_VERIFY": "Загрузка не прошла проверку.\nНичего не изменено.",
   "UPDATE_FAILED_WRITE": "Не удалось записать обновление\nна карту SD.",
   "UPDATE_IGNORE": "Не напоминать",

@@ -36,6 +36,8 @@ typedef struct sl_update_status {
     sl_update_state state;
     sl_update_error error;
     char version[16];
+    int curl_code;
+    long http_code;
 } sl_update_status;
 
 /* Test seams: production passes NULL and uses verified HTTPS. fetch returns

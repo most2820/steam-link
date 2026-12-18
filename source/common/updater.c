@@ -3,6 +3,7 @@
 #include "file_replace.h"
 #include "http_route.h"
 #include "platform/system.h"
+#include "update_ca.h"
 #define JSMN_STATIC
 #include "jsmn.h"
 #include <curl/curl.h>
@@ -53,9 +54,73 @@ struct sl_updater {
     bool install_requested;
     bool route_discard;
     char route_location[4096];
+    char ca_path[512];
+    int last_curl;
+    long last_http;
     atomic_uint dns_handle;
 };
 
+static void update_ca_prepare(sl_updater *u) {
+#if defined(__SWITCH__)
+    const char *dir = sl_system_data_dir();
+    if (!dir || !dir[0])
+        return;
+    int n = snprintf(u->ca_path, sizeof(u->ca_path), "%s/update-ca.pem", dir);
+    if (n <= 0 || (size_t)n >= sizeof(u->ca_path)) {
+        u->ca_path[0] = '\0';
+        return;
+    }
+    FILE *f = fopen(u->ca_path, "wb");
+    if (!f) {
+        u->ca_path[0] = '\0';
+        return;
+    }
+    size_t len = sizeof(sl_update_ca_pem) - 1;
+    bool ok = fwrite(sl_update_ca_pem, 1, len, f) == len;
+    if (fclose(f) != 0)
+        ok = false;
+    if (!ok)
+        u->ca_path[0] = '\0';
+#else
+    (void)u;
+#endif
+}
+static bool release_assets_url(const char *url) {
+    static const char host[] = "release-assets.githubusercontent.com";
+    const char *p = url ? strstr(url, "://") : NULL;
+    if (!p)
+        return false;
+    p += 3;
+    size_t n = 0;
+    while (p[n] && p[n] != '/' && p[n] != ':' && p[n] != '?')
+        ++n;
+    if (n != sizeof(host) - 1)
+        return false;
+    for (size_t i = 0; i < n; ++i) {
+        unsigned char c = (unsigned char)p[i];
+        if (c >= 'A' && c <= 'Z')
+            c = (unsigned char)(c - 'A' + 'a');
+        if (c != (unsigned char)host[i])
+            return false;
+    }
+    return true;
+}
+static void update_ca_configure(sl_updater *u, CURL *c, const char *url) {
+#if defined(__SWITCH__)
+    const char *path = u->ca_path[0] && release_assets_url(url) ? u->ca_path : NULL;
+    curl_easy_setopt(c, CURLOPT_CAINFO, path);
+#else
+    (void)u;
+    (void)c;
+    (void)url;
+#endif
+}
+static void note_transfer_error(sl_updater *u, CURLcode result, long code) {
+    pthread_mutex_lock(&u->lock);
+    u->last_curl = (int)result;
+    u->last_http = code;
+    pthread_mutex_unlock(&u->lock);
+}
 static bool parse_version_parts(const char *s, uint64_t out[3]) {
     if (!s)
         return false;
@@ -457,6 +522,7 @@ static CURL *curl_handle(const char *url, sl_updater *u, long timeout_ms) {
     curl_easy_setopt(c, CURLOPT_NOPROGRESS, 0L);
     curl_easy_setopt(c, CURLOPT_XFERINFOFUNCTION, progress_cb);
     curl_easy_setopt(c, CURLOPT_XFERINFODATA, u);
+    update_ca_configure(u, c, url);
     return c;
 }
 
@@ -486,6 +552,7 @@ static CURLcode perform_route(sl_updater *u, CURL *c, const char *url, long time
             return CURLE_ABORTED_BY_CALLBACK;
         if (!https_url(target) || curl_easy_setopt(c, CURLOPT_URL, target) != CURLE_OK)
             return CURLE_URL_MALFORMAT;
+        update_ca_configure(u, c, target);
         u->route_discard = true;
         u->route_location[0] = '\0';
         uint32_t handle = sl_system_dns_begin();
@@ -525,6 +592,7 @@ static CURLcode perform_route_native(sl_updater *u, CURL *c, const char *url, lo
         curl_easy_setopt(c, CURLOPT_TIMEOUT_MS, timeout_ms) != CURLE_OK ||
         curl_easy_setopt(c, CURLOPT_RESOLVE, NULL) != CURLE_OK)
         return CURLE_URL_MALFORMAT;
+    update_ca_configure(u, c, url);
     u->route_discard = true;
     u->route_location[0] = '\0';
     return curl_easy_perform(c);
@@ -554,6 +622,8 @@ static bool fetch_https(sl_updater *u, const char *url, size_t limit, unsigned c
             code = 0;
             curl_easy_getinfo(c, CURLINFO_RESPONSE_CODE, &code);
         }
+        if (result != CURLE_OK || code != 200)
+            note_transfer_error(u, result, code);
         curl_easy_cleanup(c);
         if (result == CURLE_OK && code == 200 && sink.data && sink.size &&
             !atomic_load(&u->stop)) {
@@ -594,6 +664,8 @@ static bool download_https_to_fd(sl_updater *u, const char *url, uint64_t limit,
             code = 0;
             curl_easy_getinfo(c, CURLINFO_RESPONSE_CODE, &code);
         }
+        if (result != CURLE_OK || code != 200)
+            note_transfer_error(u, result, code);
         curl_easy_cleanup(c);
         if (result == CURLE_OK && code == 200 && sink.written > 0 && !atomic_load(&u->stop))
             return true;
@@ -845,6 +917,7 @@ static sl_update_error install_attempt(sl_updater *u) {
 
 static void *worker(void *context) {
     sl_updater *u = context;
+    update_ca_prepare(u);
     unsigned char *data = NULL;
     size_t size = 0;
     bool fetched = fetch_api(u, GITHUB_API_URL, RELEASE_LIMIT, &data, &size);
@@ -959,6 +1032,8 @@ bool sl_updater_poll(sl_updater *u, sl_update_status *out) {
     memset(out, 0, sizeof(*out));
     out->state = u->state;
     out->error = u->error;
+    out->curl_code = u->last_curl;
+    out->http_code = u->last_http;
     if (u->release.version[0])
         snprintf(out->version, sizeof(out->version), "%s", u->release.version);
     u->status_dirty = false;

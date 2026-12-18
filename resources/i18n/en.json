@@ -201,6 +201,7 @@
   "UPDATE_DESCRIPTION": "Version %s is available.\nYou have version %s.",
   "UPDATE_DONE": "Updated to %s.\nSteam Link is restarting...",
   "UPDATE_FAILED_DOWNLOAD": "Download failed.\nCheck the connection and retry.",
+  "UPDATE_FAILED_DOWNLOAD_CODE": "Download failed (code %d).\nCheck the connection and retry.",
   "UPDATE_FAILED_VERIFY": "The download failed its checksum.\nNothing was changed.",
   "UPDATE_FAILED_WRITE": "Could not write the update\nto the SD card.",
   "UPDATE_IGNORE": "Don't remind me",

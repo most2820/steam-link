@@ -129,10 +129,19 @@ static void update_events(application *a) {
         if (sl_system_relaunch(SL_SHORTCUT_PATH))
             sl_ui_action(&a->ui, SL_FINISH_UPDATE, 0);
     } else if (s.state == SL_UPDATE_FAILED) {
-        update_result(a, false,
-                      sl_tr(s.error == SL_UPDATE_ERROR_VERIFY  ? SL_T_UPDATE_FAILED_VERIFY
-                            : s.error == SL_UPDATE_ERROR_WRITE ? SL_T_UPDATE_FAILED_WRITE
-                                                               : SL_T_UPDATE_FAILED_DOWNLOAD));
+        if (s.error == SL_UPDATE_ERROR_DOWNLOAD) {
+            int code = s.curl_code ? s.curl_code : (int)s.http_code;
+            char text[192];
+            if (code)
+                snprintf(text, sizeof(text), sl_tr(SL_T_UPDATE_FAILED_DOWNLOAD_CODE), code);
+            else
+                snprintf(text, sizeof(text), "%s", sl_tr(SL_T_UPDATE_FAILED_DOWNLOAD));
+            update_result(a, false, text);
+        } else {
+            update_result(a, false, sl_tr(s.error == SL_UPDATE_ERROR_VERIFY
+                                              ? SL_T_UPDATE_FAILED_VERIFY
+                                              : SL_T_UPDATE_FAILED_WRITE));
+        }
     }
 }
 /* All admission and input policy runs on the renderer/main thread. A pending

@@ -210,11 +210,6 @@ void sl_ui_layout(sl_ui_model *m) {
             snprintf(line, sizeof(line), sl_tr(SL_T_TEST_TIMING), m->network_test.mean_ms,
                      m->network_test.deviation_ms);
             text(l, 320, 294, 26, line);
-            const char *description =
-                sl_tr(m->network_test.recommendation == 1   ? SL_T_TEST_RECOMMEND_FAST
-                      : m->network_test.recommendation == 2 ? SL_T_TEST_RECOMMEND_ENHANCED
-                                                            : SL_T_TEST_KEEP_SETTINGS);
-            text(l, 320, 362, 26, description);
             button(l, 103, 440, 536, 400, 64, sl_tr(SL_T_TEST_SAVE_EXIT), SL_TEST_DECIDE, 0,
                    true);
             break;

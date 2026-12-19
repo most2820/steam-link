@@ -40,7 +40,7 @@
   "DEBUG_TITLE": "Диагностика · %d × %d / %.40s",
   "DECODE_MS": "%.3f / %.3f мс",
   "DECODE_UPLOAD": "Декодирование / отправка",
-  "DELETE": "Удал.",
+  "DELETE": "Удалить",
   "DIAGNOSTICS": "Диагностика",
   "DISCONNECT": "Отключиться",
   "DISCONNECTED": "Соединение потеряно",

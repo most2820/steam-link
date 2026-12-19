@@ -1607,6 +1607,8 @@ static void draw_scene(sl_ui_renderer *r, const sl_ui_model *m, const sl_debug_s
             rounded(r->renderer, box, c->action == SL_RECENT ? 14 : 9, fill);
         }
         int size = c->action == SL_RECENT ? 30 : footer ? 26 : 30;
+        if (c->action == SL_ERASE)
+            size = 24;
         const char *label = footer ? c->label + 3 : c->label;
         if (c->disabled)
             ink = disabled_submenu ? disabled_ink : muted;

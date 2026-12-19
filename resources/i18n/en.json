@@ -40,7 +40,7 @@
   "DEBUG_TITLE": "Diagnostics · %d × %d / %.40s",
   "DECODE_MS": "%.3f / %.3f ms",
   "DECODE_UPLOAD": "Decode / prepare",
-  "DELETE": "Del",
+  "DELETE": "Delete",
   "DIAGNOSTICS": "Diagnostics",
   "DISCONNECT": "Disconnect",
   "DISCONNECTED": "Connection lost",

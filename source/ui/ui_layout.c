@@ -386,10 +386,11 @@ void sl_ui_layout(sl_ui_model *m) {
                 char label[32] = {digit ? digit : 0, 0};
                 if (!digit)
                     strcpy(label, sl_tr(SL_T_DELETE));
-                button(l, 200 + i, 320 + (i % 3) * 136, 274 + (i / 3) * 72, 120, 64, label,
-                       digit ? SL_DIGIT : SL_ERASE, digit, false);
+                button(l, 200 + i, 320 + (i % 3) * 136, 274 + (i / 3) * 72,
+                       i == 11 ? 160 : 120, 64, label, digit ? SL_DIGIT : SL_ERASE, digit,
+                       false);
             }
-            button(l, 220, 756, 274, 204, 136, sl_tr(SL_T_CONFIRM), SL_SUBMIT, 0, true);
+            button(l, 220, 760, 274, 200, 136, sl_tr(SL_T_CONFIRM), SL_SUBMIT, 0, true);
             break;
         }
         case SL_END_GAME:

@@ -1053,7 +1053,9 @@ static bool home_control(sl_ui_renderer *ur, const sl_ui_model *m, const sl_cont
     case SL_OPEN_REMOTE_PAIR:
     case SL_BACK: {
         bool disabled = c->disabled;
-        rect(r, box, focused && !disabled ? kHomeHover : kHomeButton);
+        if (focused && !disabled)
+            rounded(r, (sl_gfx_rect){box.x - 2, box.y - 2, box.w + 4, box.h + 4}, 18, accent);
+        rounded(r, box, 16, focused && !disabled ? kHomeHover : kHomeButton);
         sl_gfx_color ink = fg;
         if (disabled)
             ink.a = 204;

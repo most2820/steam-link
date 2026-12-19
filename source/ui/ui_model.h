@@ -34,6 +34,7 @@ typedef enum sl_page {
     SL_RESOLUTION,
     SL_BANDWIDTH,
     SL_AUDIO_BUFFER,
+    SL_CODEC,
     SL_LANGUAGE,
     SL_FORGET,
     SL_END_GAME,
@@ -77,6 +78,10 @@ typedef enum sl_action {
     SL_SET_LANGUAGE,
     SL_OPEN_FORGET,
     SL_CONFIRM_FORGET,
+    SL_OPEN_HOST_EDIT,
+    SL_MOVE_HOST_UP,
+    SL_MOVE_HOST_DOWN,
+    SL_REFRESH_HOSTS,
     SL_OPEN_END_GAME,
     SL_CONFIRM_END_GAME,
     SL_OPEN_DISCONNECT,
@@ -95,13 +100,17 @@ typedef enum sl_action {
     SL_ADAPTIVE_BITRATE,
     SL_OPEN_AUDIO_BUFFER,
     SL_SET_AUDIO_BUFFER,
+    SL_OPEN_CODEC,
+    SL_SET_CODEC,
     SL_RETRY,
     SL_UPDATE_CHECK,
+    SL_AUTO_RECONNECT,
     SL_SET_GUIDE_KEY,
     SL_CONFIRM_UPDATE,
     SL_SKIP_UPDATE,
     SL_FINISH_UPDATE,
     SL_RUN_NETWORK_TEST,
+    SL_TEST_APPLY,
     SL_TEST_DECIDE
 } sl_action;
 typedef enum sl_command_type {
@@ -119,7 +128,8 @@ typedef enum sl_command_type {
     SL_CMD_IGNORE_UPDATE,
     SL_CMD_REMOTE_PAIR,
     SL_CMD_TEST_CONFIRM,
-    SL_CMD_FORGET
+    SL_CMD_FORGET,
+    SL_CMD_REFRESH
 } sl_command_type;
 typedef struct sl_command {
     sl_command_type type;
@@ -219,9 +229,10 @@ typedef struct sl_ui_model {
     float games_scroll, games_target;
     bool games_dragging;
     uint64_t games_host;
-    uint64_t now, generation, entered_at, stream_started_at, pair_code_at;
+    uint64_t now, generation, entered_at, stream_started_at, pair_code_at, reconnect_at;
     sl_command intent, command;
-    char input[64], pairing_code[5], error[192];
+    uint64_t edit_host_id;
+    char input[64], pairing_code[5], error[192], error_detail[384];
     /* Startup update check (D-060): offered once on HOME per launch. */
     bool update_check, update_offered, update_succeeded;
     bool skip_update; /* Pending checkbox; persisted only by the confirm action. */

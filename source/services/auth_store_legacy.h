@@ -86,6 +86,26 @@ typedef struct disk_store_v5 {
     auth_store_v5 data;
 } disk_store_v5;
 
+typedef struct auth_store_v6 {
+    uint64_t device_id;
+    uint8_t secret[32];
+    char device_name[64];
+    sl_host_registry registry;
+    uint32_t quality;
+    bool sound;
+    uint32_t bitrate_kbps;
+    bool unreliable_fec;
+    bool enable_hevc;
+    bool show_stats;
+    bool adaptive_bitrate;
+    uint32_t audio_buffer;
+} auth_store_v6;
+typedef struct disk_store_v6 {
+    char magic[8];
+    uint32_t version, size, checksum;
+    auth_store_v6 data;
+} disk_store_v6;
+
 /* Hosts paired by v2/v3 keep using the installation secret (has_secret false). */
 static inline void sl_host_registry_from_v3(sl_host_registry *dst, const sl_host_registry_v3 *src) {
     sl_host_registry_init(dst);

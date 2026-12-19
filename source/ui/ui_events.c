@@ -221,7 +221,7 @@ void sl_ui_network_test(sl_ui_model *m, const sl_network_test_view *view) {
         m->page = SL_NETWORK_TEST;
     else if (view->phase == SL_TEST_RESULT) {
         m->page = SL_NETWORK_RESULT;
-        m->focus = 103; /* The apply/continue row; footer B keeps the old settings. */
+        m->focus = m->network_test.recommendation ? 103 : 104;
     } else if (view->phase == SL_TEST_CONTINUING)
         m->page = SL_CONNECTING;
     else if (view->phase == SL_TEST_FAILED) {
@@ -250,7 +250,8 @@ bool sl_ui_stream_preferences(sl_ui_model *m, const sl_stream_preferences *prefs
                    m->store.enable_hevc != prefs->enable_hevc ||
                    m->store.show_stats != prefs->show_stats ||
                    m->store.adaptive_bitrate != prefs->adaptive_bitrate ||
-                   m->store.audio_buffer != prefs->audio_buffer;
+                   m->store.audio_buffer != prefs->audio_buffer ||
+                   m->store.video_codec != prefs->video_codec;
     m->settings_revision = revision;
     m->store.quality = prefs->quality;
     m->store.bitrate_kbps = prefs->bitrate_kbps;
@@ -259,6 +260,7 @@ bool sl_ui_stream_preferences(sl_ui_model *m, const sl_stream_preferences *prefs
     m->store.show_stats = prefs->show_stats;
     m->store.adaptive_bitrate = prefs->adaptive_bitrate;
     m->store.audio_buffer = prefs->audio_buffer;
+    m->store.video_codec = prefs->video_codec;
     if (changed)
         sl_ui_layout(m);
     return true;

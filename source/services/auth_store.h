@@ -14,6 +14,8 @@ typedef struct sl_auth_store {
     bool show_stats;
     bool adaptive_bitrate;
     uint32_t audio_buffer; /* 0: low, 1: normal, 2: high */
+    uint8_t video_codec; /* 0 auto, 1 h264, 2 hevc */
+    bool auto_reconnect;
 } sl_auth_store;
 /* Values offered by the manual menu; a received full config can use other int32 values. */
 static inline bool sl_bitrate_valid(uint32_t kbps) {

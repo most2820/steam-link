@@ -24,12 +24,14 @@ static sl_control_kind control_kind(sl_action action) {
     case SL_HEVC:
     case SL_SHOW_STATS:
     case SL_ADAPTIVE_BITRATE:
+    case SL_AUTO_RECONNECT:
     case SL_UPDATE_CHECK:
         return SL_CONTROL_TOGGLE;
     case SL_SET_QUALITY:
     case SL_SET_RESOLUTION:
     case SL_SET_BANDWIDTH:
     case SL_SET_AUDIO_BUFFER:
+    case SL_SET_CODEC:
     case SL_SET_LANGUAGE:
     case SL_SET_GUIDE_KEY:
         return SL_CONTROL_RADIO;
@@ -37,6 +39,7 @@ static sl_control_kind control_kind(sl_action action) {
     case SL_OPEN_RESOLUTION:
     case SL_OPEN_BANDWIDTH:
     case SL_OPEN_AUDIO_BUFFER:
+    case SL_OPEN_CODEC:
     case SL_OPEN_LANGUAGE:
     case SL_OPEN_GUIDE_KEY:
     case SL_OPEN_SETTINGS:
@@ -82,6 +85,7 @@ static bool settings_page(const sl_ui_model *m) {
     case SL_RESOLUTION:
     case SL_BANDWIDTH:
     case SL_AUDIO_BUFFER:
+    case SL_CODEC:
     case SL_LANGUAGE:
     case SL_GUIDE_KEY:
     case SL_MENU:
@@ -92,7 +96,8 @@ static bool settings_page(const sl_ui_model *m) {
 }
 static bool settings_choice(const sl_ui_model *m) {
     return m->page == SL_QUALITY || m->page == SL_RESOLUTION || m->page == SL_BANDWIDTH ||
-           m->page == SL_AUDIO_BUFFER || m->page == SL_LANGUAGE || m->page == SL_GUIDE_KEY;
+           m->page == SL_AUDIO_BUFFER || m->page == SL_CODEC || m->page == SL_LANGUAGE ||
+           m->page == SL_GUIDE_KEY;
 }
 static void row(sl_layout *l, int n, const char *s, sl_action a, int arg) {
     button(l, 100 + n, 320, 205 + n * 88, 640, 72, s, a, arg, false);
@@ -195,7 +200,14 @@ void sl_ui_layout(sl_ui_model *m) {
             value_row(l, 1, sl_tr(SL_T_BANDWIDTH), SL_OPEN_BANDWIDTH, rate);
             row(l, 2, sl_tr(SL_T_SOUND), SL_SOUND, 0);
             row(l, 3, sl_tr(SL_T_ERROR_CORRECTION), SL_FEC, 0);
-            row(l, 4, "HEVC (H.265)", SL_HEVC, 0);
+            const char *codec = m->store.video_codec == 1 ? sl_tr(SL_T_CODEC_H264)
+                              : m->store.video_codec == 2 ? sl_tr(SL_T_CODEC_HEVC)
+                                                          : sl_tr(SL_T_CODEC_AUTO);
+            value_row(l, 4, sl_tr(SL_T_CODEC), SL_OPEN_CODEC, codec);
+            const char *buffer = m->store.audio_buffer == 0 ? sl_tr(SL_T_AUDIO_BUFFER_LOW)
+                                 : m->store.audio_buffer == 2 ? sl_tr(SL_T_AUDIO_BUFFER_HIGH)
+                                                              : sl_tr(SL_T_AUDIO_BUFFER_NORMAL);
+            value_row(l, 5, sl_tr(SL_T_AUDIO_BUFFER), SL_OPEN_AUDIO_BUFFER, buffer);
             break;
         }
         case SL_NETWORK_RESULT: {
@@ -210,8 +222,10 @@ void sl_ui_layout(sl_ui_model *m) {
             snprintf(line, sizeof(line), sl_tr(SL_T_TEST_TIMING), m->network_test.mean_ms,
                      m->network_test.deviation_ms);
             text(l, 320, 294, 26, line);
-            button(l, 103, 440, 536, 400, 64, sl_tr(SL_T_TEST_SAVE_EXIT), SL_TEST_DECIDE, 0,
-                   true);
+            button(l, 103, 304, 536, 300, 64, sl_tr(SL_T_TEST_APPLY), SL_TEST_APPLY, 0, true);
+            button(l, 104, 664, 536, 300, 64, sl_tr(SL_T_TEST_KEEP), SL_TEST_DECIDE, 0, false);
+            l->controls[l->count - 2].disabled = !m->network_test.recommendation;
+            m->focus = m->network_test.recommendation ? 103 : 104;
             break;
         }
         case SL_SHORTCUT:
@@ -268,7 +282,14 @@ void sl_ui_layout(sl_ui_model *m) {
                       : m->resolution == SL_RESOLUTION_720 ? "720p"
                                                            : sl_tr(SL_T_RESOLUTION_AUTO));
             row(l, 2, sl_tr(SL_T_SOUND), SL_SOUND, 0);
-            row(l, 3, "HEVC (H.265)", SL_HEVC, 0);
+            const char *codec = m->store.video_codec == 1 ? sl_tr(SL_T_CODEC_H264)
+                              : m->store.video_codec == 2 ? sl_tr(SL_T_CODEC_HEVC)
+                                                          : sl_tr(SL_T_CODEC_AUTO);
+            value_row(l, 3, sl_tr(SL_T_CODEC), SL_OPEN_CODEC, codec);
+            const char *ab = m->store.audio_buffer == 0 ? sl_tr(SL_T_AUDIO_BUFFER_LOW)
+                           : m->store.audio_buffer == 2 ? sl_tr(SL_T_AUDIO_BUFFER_HIGH)
+                                                        : sl_tr(SL_T_AUDIO_BUFFER_NORMAL);
+            value_row(l, 4, sl_tr(SL_T_AUDIO_BUFFER), SL_OPEN_AUDIO_BUFFER, ab);
             break;
         }
         case SL_NETWORK_SETTINGS: {
@@ -282,7 +303,9 @@ void sl_ui_layout(sl_ui_model *m) {
                 snprintf(rate, sizeof(rate), "%g Mbps", m->store.bitrate_kbps / 1000.0);
             value_row(l, 0, sl_tr(SL_T_BANDWIDTH), SL_OPEN_BANDWIDTH, rate);
             row(l, 1, sl_tr(SL_T_ERROR_CORRECTION), SL_FEC, 0);
-            row(l, 2, sl_tr(SL_T_NETWORK_TEST), SL_RUN_NETWORK_TEST, 0);
+            row(l, 2, sl_tr(SL_T_ADAPTIVE_BITRATE), SL_ADAPTIVE_BITRATE, 0);
+            row(l, 3, sl_tr(SL_T_AUTO_RECONNECT), SL_AUTO_RECONNECT, 0);
+            row(l, 4, sl_tr(SL_T_NETWORK_TEST), SL_RUN_NETWORK_TEST, 0);
             l->controls[l->count - 1].disabled = !h || !sl_host_online(h, m->now);
             break;
         }
@@ -290,9 +313,19 @@ void sl_ui_layout(sl_ui_model *m) {
             strcpy(l->title, sl_tr(SL_T_HOST_SETTINGS));
             row(l, 0, sl_tr(SL_T_MANUAL), SL_OPEN_ADD, 0);
             row(l, 1, sl_tr(SL_T_REMOVE_PC), SL_OPEN_FORGET, 0);
-            l->controls[l->count - 1].disabled = !h;
+            row(l, 2, sl_tr(SL_T_HOST_EDIT), SL_OPEN_HOST_EDIT, 0);
+            row(l, 3, sl_tr(SL_T_HOST_REFRESH), SL_REFRESH_HOSTS, 0);
+            row(l, 4, sl_tr(SL_T_HOST_MOVE_UP), SL_MOVE_HOST_UP, 0);
+            row(l, 5, sl_tr(SL_T_HOST_MOVE_DOWN), SL_MOVE_HOST_DOWN, 0);
+            l->controls[l->count - 5].disabled = !h;
+            l->controls[l->count - 4].disabled = !h;
+            l->controls[l->count - 3].disabled = !h;
+            l->controls[l->count - 2].disabled = !h || r->selected <= 0;
+            l->controls[l->count - 1].disabled = !h || r->selected >= r->count - 1;
             if (h)
-                text(l, 784, 404, 24, h->name[0] ? h->name : h->address);
+                snprintf(l->controls[l->count - 3].value,
+                         sizeof(l->controls[0].value), "%s",
+                         sl_host_online(h, m->now) ? sl_tr(SL_T_ONLINE) : sl_tr(SL_T_OFFLINE));
             break;
         case SL_APP_SETTINGS:
             strcpy(l->title, sl_tr(SL_T_APP_SETTINGS));
@@ -350,6 +383,18 @@ void sl_ui_layout(sl_ui_model *m) {
             row(l, 0, sl_tr(SL_T_RESOLUTION_AUTO), SL_SET_RESOLUTION, SL_RESOLUTION_AUTO);
             row(l, 1, "720p", SL_SET_RESOLUTION, SL_RESOLUTION_720);
             row(l, 2, "1080p", SL_SET_RESOLUTION, SL_RESOLUTION_1080);
+            break;
+        case SL_CODEC:
+            strcpy(l->title, sl_tr(SL_T_CODEC));
+            row(l, 0, sl_tr(SL_T_CODEC_AUTO), SL_SET_CODEC, 0);
+            row(l, 1, sl_tr(SL_T_CODEC_H264), SL_SET_CODEC, 1);
+            row(l, 2, sl_tr(SL_T_CODEC_HEVC), SL_SET_CODEC, 2);
+            break;
+        case SL_AUDIO_BUFFER:
+            strcpy(l->title, sl_tr(SL_T_AUDIO_BUFFER));
+            row(l, 0, sl_tr(SL_T_AUDIO_BUFFER_LOW), SL_SET_AUDIO_BUFFER, 0);
+            row(l, 1, sl_tr(SL_T_AUDIO_BUFFER_NORMAL), SL_SET_AUDIO_BUFFER, 1);
+            row(l, 2, sl_tr(SL_T_AUDIO_BUFFER_HIGH), SL_SET_AUDIO_BUFFER, 2);
             break;
         case SL_PAIRING:
         case SL_SAVING:
@@ -419,6 +464,9 @@ void sl_ui_layout(sl_ui_model *m) {
                              : m->had_stream  ? sl_tr(SL_T_STREAM_INTERRUPTED)
                                               : sl_tr(SL_T_CONNECT_FAILED));
             text(l, 320, 232, 30, m->error);
+            text(l, 320, 286, 20, sl_tr(SL_T_ERROR_DETAILS));
+            text(l, 320, 316, 16, m->error_detail);
+            text(l, 320, 352, 18, sl_tr(SL_T_LAST_ERROR_SAVED));
             if (m->cancel_only_error)
                 row(l, 1, sl_tr(SL_T_TEST_CLOSE), SL_BACK, 0);
             else if ((m->intent.host.id || m->intent.type == SL_CMD_REMOTE_PAIR) && !m->ending_game)
@@ -485,6 +533,19 @@ void sl_ui_layout(sl_ui_model *m) {
                     snprintf(c->label, sizeof(c->label), "%s", title);
                     c->primary = true;
                 }
+            }
+            if (m->page == SL_ERROR) {
+                l->panel_h = 392;
+                if (l->label_count > 0)
+                    l->labels[0].y = 284;
+                if (l->label_count > 1)
+                    l->labels[1].y = 322;
+                if (l->label_count > 2)
+                    l->labels[2].y = 350;
+                if (l->label_count > 3)
+                    l->labels[3].y = 382;
+                for (int i = 0; i < l->count; ++i)
+                    l->controls[i].y = 468;
             }
             if (m->page == SL_STOPPING || m->page == SL_INSTALLING || m->page == SL_UPDATING) {
                 l->panel_x = 360;
@@ -601,6 +662,11 @@ void sl_ui_layout(sl_ui_model *m) {
                     c->y = 174 + row_i * 120;
                     c->w = 580;
                     c->h = 100;
+                } else if (m->page == SL_HOST_SETTINGS) {
+                    c->x = 48;
+                    c->y = 168 + index * 88;
+                    c->w = 1184;
+                    c->h = 78;
                 } else if (settings_choice(m)) {
                     c->x = 48;
                     c->y = 184 + index * 84;

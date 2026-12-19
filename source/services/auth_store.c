@@ -67,8 +67,8 @@ bool sl_auth_save(const sl_auth_store *s, const char *dir) {
     snprintf(tmp, sizeof(tmp), "%s/profile.tmp", dir);
     snprintf(backup, sizeof(backup), "%s/profile.bak", dir);
     disk_store d = {0};
-    memcpy(d.magic, "NSLUI06", 8);
-    d.version = 6;
+    memcpy(d.magic, "NSLUI07", 8);
+    d.version = 7;
     d.size = sizeof(d);
     d.data = *s;
     for (int i = 0; i < d.data.registry.count; ++i) {
@@ -103,6 +103,8 @@ int sl_auth_load(sl_auth_store *s, const char *dir) {
     s->audio_buffer = 1;
     s->show_stats = false;
     s->adaptive_bitrate = false;
+    s->video_codec = 0;
+    s->auto_reconnect = false;
     char path[512];
     snprintf(path, sizeof(path), "%s/profile.bin", dir);
     FILE *f = fopen(path, "rb");
@@ -179,10 +181,33 @@ int sl_auth_load(sl_auth_store *s, const char *dir) {
                 d.data.audio_buffer = 1;
                 d.data.show_stats = false;
                 d.data.adaptive_bitrate = false;
+                d.data.video_codec = 0;
+                d.data.auto_reconnect = false;
             }
         } else if (ok && !memcmp(magic, "NSLUI06", 8)) {
+            disk_store_v6 old;
+            ok = fread(&old, 1, sizeof(old), f) == sizeof(old) && fgetc(f) == EOF;
+            ok = ok && old.version == 6 && old.size == sizeof(old) &&
+                 old.checksum == checksum(&old.data, sizeof(old.data));
+            if (ok) {
+                d.data.device_id = old.data.device_id;
+                memcpy(d.data.secret, old.data.secret, sizeof(d.data.secret));
+                memcpy(d.data.device_name, old.data.device_name, sizeof(d.data.device_name));
+                d.data.registry = old.data.registry;
+                d.data.quality = old.data.quality;
+                d.data.sound = old.data.sound;
+                d.data.bitrate_kbps = old.data.bitrate_kbps;
+                d.data.unreliable_fec = old.data.unreliable_fec;
+                d.data.enable_hevc = old.data.enable_hevc;
+                d.data.show_stats = old.data.show_stats;
+                d.data.adaptive_bitrate = old.data.adaptive_bitrate;
+                d.data.audio_buffer = old.data.audio_buffer;
+                d.data.video_codec = old.data.enable_hevc ? 0 : 1;
+                d.data.auto_reconnect = false;
+            }
+        } else if (ok && !memcmp(magic, "NSLUI07", 8)) {
             ok = fread(&d, 1, sizeof(d), f) == sizeof(d) && fgetc(f) == EOF;
-            ok = ok && d.version == 6 && d.size == sizeof(d) &&
+            ok = ok && d.version == 7 && d.size == sizeof(d) &&
                  d.checksum == checksum(&d.data, sizeof(d.data));
         } else {
             ok = false;

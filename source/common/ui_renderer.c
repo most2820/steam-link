@@ -1123,6 +1123,8 @@ static bool settings_page(const sl_ui_model *m) {
     case SL_QUALITY:
     case SL_RESOLUTION:
     case SL_BANDWIDTH:
+    case SL_AUDIO_BUFFER:
+    case SL_CODEC:
     case SL_LANGUAGE:
     case SL_GUIDE_KEY:
     case SL_MENU:
@@ -1133,7 +1135,8 @@ static bool settings_page(const sl_ui_model *m) {
 }
 static bool settings_choice(const sl_ui_model *m) {
     return m->page == SL_QUALITY || m->page == SL_RESOLUTION || m->page == SL_BANDWIDTH ||
-           m->page == SL_LANGUAGE || m->page == SL_GUIDE_KEY;
+           m->page == SL_AUDIO_BUFFER || m->page == SL_CODEC || m->page == SL_LANGUAGE ||
+           m->page == SL_GUIDE_KEY;
 }
 static const char *settings_host_name(const sl_ui_model *m) {
     const sl_host_registry *reg = &m->store.registry;
@@ -1181,6 +1184,10 @@ static bool settings_selected(const sl_ui_model *m, const sl_control *c) {
         return (int)m->resolution == c->arg;
     case SL_SET_BANDWIDTH:
         return m->store.bitrate_kbps == (uint32_t)c->arg;
+    case SL_SET_CODEC:
+        return m->store.video_codec == (uint8_t)c->arg;
+    case SL_SET_AUDIO_BUFFER:
+        return m->store.audio_buffer == (uint32_t)c->arg;
     case SL_SET_LANGUAGE:
         return (int)sl_i18n_language() == c->arg;
     case SL_SET_GUIDE_KEY:
@@ -1268,10 +1275,13 @@ static bool settings_control(sl_ui_renderer *ur, const sl_ui_model *m, const sl_
         if (c->kind == SL_CONTROL_SUBMENU || c->action == SL_OPEN_SHORTCUT)
             chevron(r, box.x + box.w - 34, box.y + box.h / 2, focused ? accent : muted);
     } else if (c->kind == SL_CONTROL_TOGGLE) {
-        bool enabled = c->action == SL_FEC            ? m->store.unreliable_fec
-                       : c->action == SL_HEVC          ? m->store.enable_hevc
-                       : c->action == SL_UPDATE_CHECK  ? m->update_check
-                                                       : m->store.sound;
+        bool enabled = c->action == SL_FEC                ? m->store.unreliable_fec
+                       : c->action == SL_HEVC              ? m->store.enable_hevc
+                       : c->action == SL_SHOW_STATS        ? m->store.show_stats
+                       : c->action == SL_ADAPTIVE_BITRATE  ? m->store.adaptive_bitrate
+                       : c->action == SL_AUTO_RECONNECT    ? m->store.auto_reconnect
+                       : c->action == SL_UPDATE_CHECK      ? m->update_check
+                                                           : m->store.sound;
         int tx = box.x + box.w - 28 - 58, ty = box.y + (box.h - 32) / 2;
         rounded(r, (sl_gfx_rect){tx, ty, 58, 32}, 16, enabled ? green : kSetLine);
         rounded(r, (sl_gfx_rect){tx + (enabled ? 30 : 4), ty + 4, 24, 24}, 12, fg);
@@ -1491,7 +1501,7 @@ static void draw_scene(sl_ui_renderer *r, const sl_ui_model *m, const sl_debug_s
         bool shoulder = c->action == SL_PREV_HOST || c->action == SL_NEXT_HOST;
         bool focused = focused_scene && c->id == m->focus && !c->disabled;
         bool menu_row = l->drawer && !footer;
-        if (m->page == SL_NETWORK_RESULT && c->action == SL_TEST_DECIDE) {
+        if (m->page == SL_NETWORK_RESULT && c->action == SL_TEST_APPLY) {
             network_result_control(r, c, focused);
             continue;
         }
@@ -1675,9 +1685,13 @@ static void draw_scene(sl_ui_renderer *r, const sl_ui_model *m, const sl_debug_s
             if (!menu_row)
                 width -= 28;
             if (c->kind == SL_CONTROL_TOGGLE) {
-                bool enabled = c->action == SL_FEC            ? m->store.unreliable_fec
-                               : c->action == SL_UPDATE_CHECK ? m->update_check
-                                                              : m->store.sound;
+                bool enabled = c->action == SL_FEC               ? m->store.unreliable_fec
+                               : c->action == SL_HEVC             ? m->store.enable_hevc
+                               : c->action == SL_SHOW_STATS       ? m->store.show_stats
+                               : c->action == SL_ADAPTIVE_BITRATE ? m->store.adaptive_bitrate
+                               : c->action == SL_AUTO_RECONNECT   ? m->store.auto_reconnect
+                               : c->action == SL_UPDATE_CHECK     ? m->update_check
+                                                                  : m->store.sound;
                 sl_gfx_color track = enabled ? green : muted;
                 int tx = box.x + box.w - 74, ty = box.y + (box.h - 28) / 2;
                 rounded(r->renderer, (sl_gfx_rect){tx, ty, 50, 28}, 14, track);

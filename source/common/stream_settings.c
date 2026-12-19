@@ -11,7 +11,7 @@
 
 enum { EDIT_QUALITY = 1, EDIT_BITRATE = 2, EDIT_FEC = 4, EDIT_HEVC = 8, EDIT_STATS = 16, EDIT_ADAPTIVE = 32, EDIT_AUDIO_BUFFER = 64 };
 static sl_stream_preferences preferences(const sl_auth_store *view) {
-    return (sl_stream_preferences){view->quality, view->bitrate_kbps, view->unreliable_fec, view->enable_hevc, view->show_stats, view->adaptive_bitrate, view->audio_buffer};
+    return (sl_stream_preferences){view->quality, view->bitrate_kbps, view->unreliable_fec, view->enable_hevc, view->show_stats, view->adaptive_bitrate, view->audio_buffer, view->video_codec};
 }
 static uint8_t *pack(const CStreamingClientConfig *config, size_t *size) {
     *size = cstreaming_client_config__get_packed_size(config);
@@ -51,7 +51,9 @@ bool sl_stream_settings_init(sl_stream_settings *s, const sl_auth_store *legacy)
         s->config->enable_unreliable_fec = true;
     }
     s->config->has_enable_video_hevc = true;
-    s->config->enable_video_hevc = legacy->enable_hevc;
+    s->config->enable_video_hevc = legacy->video_codec == 1 ? false
+                                   : legacy->video_codec == 2 ? true
+                                                              : legacy->enable_hevc;
     s->dirty = true; /* One-time migration when the full file is absent. */
     return true;
 }
@@ -171,6 +173,8 @@ void sl_stream_settings_project(const sl_stream_settings *s, sl_auth_store *view
     view->unreliable_fec = s->config->enable_unreliable_fec;
     if (s->config->has_enable_video_hevc)
         view->enable_hevc = s->config->enable_video_hevc;
+    if (view->video_codec == 1) view->enable_hevc = false;
+    else if (view->video_codec == 2) view->enable_hevc = true;
 }
 void sl_stream_settings_preview(sl_auth_store *view, const char *directory) {
     sl_stream_settings settings;

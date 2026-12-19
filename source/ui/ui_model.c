@@ -1,10 +1,12 @@
 #include "ui_model.h"
+#include "diagnostic_log.h"
 #include "services/i18n.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
+static void emit(sl_ui_model *m, sl_command_type type);
 static void page(sl_ui_model *m, sl_page p) {
     m->leaving = false;
     m->games_dragging = false;
@@ -55,6 +57,43 @@ static sl_host *selected(sl_ui_model *m) {
     return !sl_ui_adding_host(m) && i >= 0 && i < m->store.registry.count
                ? &m->store.registry.hosts[i]
                : NULL;
+}
+
+static bool valid_address(const char *text) {
+    int parts = 0;
+    const char *p = text;
+    while (*p) {
+        int value = 0, digits = 0;
+        while (*p >= '0' && *p <= '9') {
+            value = value * 10 + (*p - '0');
+            if (value > 255)
+                return false;
+            ++digits;
+            ++p;
+        }
+        if (!digits)
+            return false;
+        ++parts;
+        if (parts > 4)
+            return false;
+        if (*p == '.') {
+            ++p;
+            if (!*p)
+                return false;
+        } else if (*p)
+            return false;
+    }
+    return parts == 4;
+}
+static void move_host(sl_ui_model *m, bool up) {
+    int i = m->store.registry.selected, j = i + (up ? -1 : 1);
+    if (i < 0 || i >= m->store.registry.count || j < 0 || j >= m->store.registry.count)
+        return;
+    sl_host tmp = m->store.registry.hosts[i];
+    m->store.registry.hosts[i] = m->store.registry.hosts[j];
+    m->store.registry.hosts[j] = tmp;
+    m->store.registry.selected = j;
+    emit(m, SL_CMD_SAVE);
 }
 bool sl_ui_adding_host(const sl_ui_model *m) {
     return m->adding_host || !m->store.registry.count;
@@ -126,7 +165,16 @@ void sl_ui_error(sl_ui_model *m, const char *message) {
     if (m->cancel_only_error)
         return;
     bool ending_game = m->ending_game;
+    m->reconnect_at = 0;
     snprintf(m->error, sizeof(m->error), "%s", message);
+    char tail[448];
+    if (sl_log_copy_tail(tail, sizeof(tail), true)) {
+        size_t n = 0;
+        for (const char *p = tail; *p && n + 1 < sizeof(m->error_detail); ++p)
+            m->error_detail[n++] = *p == '\n' || *p == '\r' ? ' ' : *p;
+        m->error_detail[n] = 0;
+    } else
+        m->error_detail[0] = 0;
     page(m, SL_ERROR);
     m->ending_game = ending_game; /* keep the failed operation, not just launch intent */
     sl_ui_layout(m);
@@ -135,6 +183,7 @@ bool sl_ui_remote(const sl_ui_model *m) {
     return m->streaming && m->page == SL_STREAM;
 }
 void sl_ui_connected(sl_ui_model *m) {
+    m->reconnect_at = 0;
     m->had_stream = true;
     m->streaming = true;
     m->stream_started_at = m->now;
@@ -155,6 +204,15 @@ void sl_ui_stopped(sl_ui_model *m, bool unexpected) {
     else if (failed) {
         /* The lifecycle owner also stops a failed request. Its cleanup ACK
          * must not dismiss the error before the user can read or retry it. */
+    } else if (unexpected && m->store.auto_reconnect && !m->ending_game && !m->closing &&
+               !m->cancel_only_error && !m->intent.test_only &&
+               (m->intent.type == SL_CMD_STREAM || m->intent.type == SL_CMD_MANUAL) &&
+               (m->intent.host.id || m->intent.text[0])) {
+        m->had_stream = false;
+        ++m->generation;
+        m->intent.generation = m->generation;
+        m->reconnect_at = m->now + 900;
+        page(m, SL_CONNECTING);
     } else if (unexpected)
         sl_ui_error(m, sl_tr(SL_T_DISCONNECTED));
     else if (m->intent.test_only) {
@@ -172,6 +230,11 @@ void sl_ui_stopped(sl_ui_model *m, bool unexpected) {
 void sl_ui_tick(sl_ui_model *m, uint64_t now) {
     float dt = now >= m->now ? fminf((float)(now - m->now), 64.f) : 0.f;
     m->now = now;
+    if (m->reconnect_at && m->page == SL_CONNECTING && now >= m->reconnect_at) {
+        sl_command_type retry = m->intent.type;
+        m->reconnect_at = 0;
+        emit(m, retry == SL_CMD_MANUAL ? SL_CMD_MANUAL : SL_CMD_STREAM);
+    }
     if (m->page == SL_HOME && !m->games_dragging) {
         m->games_target = clamp_scroll(m, m->games_target);
         m->games_scroll += (m->games_target - m->games_scroll) * (1.f - expf(-dt / 65.f));
@@ -216,6 +279,7 @@ static void start(sl_ui_model *m, int game, bool test_only) {
     if (!h || !sl_host_online(h, m->now))
         return;
     m->had_stream = false;
+    m->reconnect_at = 0;
     m->launch_at = m->now;
     memset(&m->launch_card, 0, sizeof(m->launch_card));
     if (game >= 0)
@@ -339,10 +403,11 @@ static void action(sl_ui_model *m, sl_action a, int arg) {
         if (m->page == SL_NETWORK_SETTINGS && !m->streaming)
             start(m, -1, true);
         break;
+    case SL_TEST_APPLY:
     case SL_TEST_DECIDE:
         if (m->page == SL_NETWORK_RESULT) {
             emit(m, SL_CMD_TEST_CONFIRM);
-            m->command.accept_recommendation = arg != 0;
+            m->command.accept_recommendation = a == SL_TEST_APPLY || arg != 0;
             page(m, m->intent.test_only ? SL_STOPPING : SL_CONNECTING);
         }
         break;
@@ -396,6 +461,7 @@ static void action(sl_ui_model *m, sl_action a, int arg) {
         break;
     case SL_OPEN_MANUAL:
         if (!m->streaming && m->page == SL_HOME && sl_ui_adding_host(m)) {
+            m->edit_host_id = 0;
             m->input[0] = 0;
             push(m, SL_MANUAL);
         }
@@ -441,6 +507,16 @@ static void action(sl_ui_model *m, sl_action a, int arg) {
                                                             : 100;
         }
         break;
+    case SL_OPEN_CODEC:
+    case SL_OPEN_AUDIO_BUFFER:
+        if ((m->page == SL_AV_SETTINGS && !m->streaming) || m->page == SL_STREAM_SETTINGS) {
+            push(m, a == SL_OPEN_CODEC ? SL_CODEC : SL_AUDIO_BUFFER);
+            if (a == SL_OPEN_CODEC)
+                m->focus = 100 + (m->store.video_codec <= 2 ? m->store.video_codec : 0);
+            else
+                m->focus = 100 + (m->store.audio_buffer <= 2 ? m->store.audio_buffer : 1);
+        }
+        break;
     case SL_OPEN_FORGET:
         if (h && m->page == SL_HOST_SETTINGS && !m->streaming)
             push(m, SL_FORGET);
@@ -474,6 +550,22 @@ static void action(sl_ui_model *m, sl_action a, int arg) {
             back(m);
         }
 #endif
+        break;
+    case SL_OPEN_HOST_EDIT:
+        if (h && m->page == SL_HOST_SETTINGS && !m->streaming) {
+            m->edit_host_id = h->id;
+            snprintf(m->input, sizeof(m->input), "%s", h->address);
+            push(m, SL_MANUAL);
+        }
+        break;
+    case SL_MOVE_HOST_UP:
+    case SL_MOVE_HOST_DOWN:
+        if (h && m->page == SL_HOST_SETTINGS && !m->streaming)
+            move_host(m, a == SL_MOVE_HOST_UP);
+        break;
+    case SL_REFRESH_HOSTS:
+        if (m->page == SL_HOST_SETTINGS && !m->streaming)
+            emit(m, SL_CMD_REFRESH);
         break;
     case SL_OPEN_END_GAME:
         if (m->streaming)
@@ -560,6 +652,7 @@ static void action(sl_ui_model *m, sl_action a, int arg) {
         } else if (m->page == SL_PAIRING || m->page == SL_SAVING || m->page == SL_CONNECTING ||
                    m->page == SL_PIN || m->page == SL_ERROR || m->page == SL_NETWORK_TEST ||
                    (m->page == SL_STOPPING && m->ending_game)) {
+            m->reconnect_at = 0;
             ++m->generation;
             emit(m, SL_CMD_CANCEL);
             m->depth = 0;
@@ -589,6 +682,19 @@ static void action(sl_ui_model *m, sl_action a, int arg) {
             page(m, SL_CONNECTING);
             emit(m, SL_CMD_STREAM);
             m->command.security_pin_retry = true;
+        } else if (m->page == SL_MANUAL && m->edit_host_id) {
+            if (!valid_address(m->input))
+                break;
+            for (int i = 0; i < m->store.registry.count; ++i)
+                if (m->store.registry.hosts[i].id == m->edit_host_id) {
+                    snprintf(m->store.registry.hosts[i].address,
+                             sizeof(m->store.registry.hosts[i].address), "%s", m->input);
+                    break;
+                }
+            m->edit_host_id = 0;
+            m->input[0] = 0;
+            emit(m, SL_CMD_SAVE);
+            back(m);
         } else if (m->page == SL_MANUAL) {
             ++m->generation;
             memset(&m->intent, 0, sizeof(m->intent));
@@ -618,6 +724,21 @@ static void action(sl_ui_model *m, sl_action a, int arg) {
             back(m);
         }
         break;
+    case SL_SET_CODEC:
+        if (m->page == SL_CODEC && arg >= 0 && arg <= 2) {
+            m->store.video_codec = (uint8_t)arg;
+            m->store.enable_hevc = arg == 0 || arg == 2;
+            emit(m, SL_CMD_SAVE);
+            back(m);
+        }
+        break;
+    case SL_SET_AUDIO_BUFFER:
+        if (m->page == SL_AUDIO_BUFFER && arg >= 0 && arg <= 2) {
+            m->store.audio_buffer = (uint32_t)arg;
+            emit(m, SL_CMD_SAVE);
+            back(m);
+        }
+        break;
     case SL_SOUND:
         if ((m->page == SL_AV_SETTINGS && !m->streaming) || m->page == SL_STREAM_SETTINGS) {
             m->store.sound = !m->store.sound;
@@ -636,9 +757,23 @@ static void action(sl_ui_model *m, sl_action a, int arg) {
             emit(m, SL_CMD_SAVE);
         }
         break;
+    case SL_ADAPTIVE_BITRATE:
+        if ((m->page == SL_NETWORK_SETTINGS && !m->streaming) ||
+            m->page == SL_STREAM_SETTINGS) {
+            m->store.adaptive_bitrate = !m->store.adaptive_bitrate;
+            emit(m, SL_CMD_SAVE);
+        }
+        break;
+    case SL_AUTO_RECONNECT:
+        if (m->page == SL_NETWORK_SETTINGS && !m->streaming) {
+            m->store.auto_reconnect = !m->store.auto_reconnect;
+            emit(m, SL_CMD_SAVE);
+        }
+        break;
     case SL_RETRY:
         if (m->page == SL_ERROR && !m->ending_game && !m->cancel_only_error) {
             m->pairing_code[0] = 0;
+            m->reconnect_at = 0;
             ++m->generation;
             page(m, m->intent.type == SL_CMD_REMOTE_PAIR ? SL_PAIRING : SL_CONNECTING);
             emit(m, m->intent.type == SL_CMD_REMOTE_PAIR ? SL_CMD_REMOTE_PAIR
@@ -661,7 +796,9 @@ void sl_ui_action(sl_ui_model *m, sl_action a, int arg) {
     bool sound = m->store.sound, leaving = m->leaving;
     bool fec = m->store.unreliable_fec, update_check = m->update_check;
     bool enable_hevc = m->store.enable_hevc, show_stats = m->store.show_stats;
-    bool adaptive_bitrate = m->store.adaptive_bitrate;
+    bool adaptive_bitrate = m->store.adaptive_bitrate, auto_reconnect = m->store.auto_reconnect;
+    uint8_t video_codec = m->store.video_codec;
+    uint32_t audio_buffer = m->store.audio_buffer;
     bool skip_update = m->skip_update;
     sl_guide_key guide_key = m->guide_key;
     sl_language language = sl_i18n_language();
@@ -673,9 +810,11 @@ void sl_ui_action(sl_ui_model *m, sl_action a, int arg) {
         cue = a == SL_BACK || a == SL_CONFIRM_STOP || a == SL_CONFIRM_EXIT ? SL_CUE_BACK
                                                                            : SL_CUE_CONFIRM;
     else if (sound != m->store.sound || fec != m->store.unreliable_fec ||
-             enable_hevc != m->store.enable_hevc || show_stats != m->store.show_stats ||
-             adaptive_bitrate != m->store.adaptive_bitrate ||
-             update_check != m->update_check || skip_update != m->skip_update ||
+              enable_hevc != m->store.enable_hevc || show_stats != m->store.show_stats ||
+              adaptive_bitrate != m->store.adaptive_bitrate ||
+              auto_reconnect != m->store.auto_reconnect || video_codec != m->store.video_codec ||
+              audio_buffer != m->store.audio_buffer ||
+              update_check != m->update_check || skip_update != m->skip_update ||
              guide_key != m->guide_key ||
              quality != m->store.quality ||
              language != sl_i18n_language())

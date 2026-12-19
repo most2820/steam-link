@@ -9,4 +9,5 @@ typedef struct sl_stream_preferences {
     bool show_stats;
     bool adaptive_bitrate;
     uint32_t audio_buffer;
+    uint8_t video_codec; /* 0 auto, 1 h264, 2 hevc */
 } sl_stream_preferences;

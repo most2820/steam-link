@@ -1004,7 +1004,7 @@ static bool same_preferences(sl_stream_preferences a, sl_stream_preferences b) {
     return a.quality == b.quality && a.bitrate_kbps == b.bitrate_kbps &&
            a.unreliable_fec == b.unreliable_fec && a.enable_hevc == b.enable_hevc &&
            a.show_stats == b.show_stats && a.adaptive_bitrate == b.adaptive_bitrate &&
-           a.audio_buffer == b.audio_buffer;
+           a.audio_buffer == b.audio_buffer && a.video_codec == b.video_codec;
 }
 static void sync_stream_settings(sl_runtime *r, bool refresh) {
     bool changed = sl_stream_settings_drain(&r->settings);
@@ -1013,12 +1013,12 @@ static void sync_stream_settings(sl_runtime *r, bool refresh) {
     sl_stream_preferences before = {r->store.quality, r->store.bitrate_kbps,
                                     r->store.unreliable_fec, r->store.enable_hevc,
                                     r->store.show_stats, r->store.adaptive_bitrate,
-                                    r->store.audio_buffer};
+                                    r->store.audio_buffer, r->store.video_codec};
     sl_stream_settings_project(&r->settings, &r->store);
     sl_stream_preferences after = {r->store.quality, r->store.bitrate_kbps,
                                    r->store.unreliable_fec, r->store.enable_hevc,
                                    r->store.show_stats, r->store.adaptive_bitrate,
-                                   r->store.audio_buffer};
+                                   r->store.audio_buffer, r->store.video_codec};
     if (r->settings.dirty && !sl_stream_settings_save(&r->settings, sl_system_data_dir()))
         sl_log("settings: full configuration save failed");
     if (!same_preferences(before, after) && !sl_auth_save(&r->store, sl_system_data_dir()))
@@ -2354,6 +2354,10 @@ static void execute(sl_runtime *r, sl_command cmd) {
     sl_log(trace);
     if (cmd.type == SL_CMD_SAVE)
         return;
+    if (cmd.type == SL_CMD_REFRESH) {
+        start_discovery(r);
+        return;
+    }
     if (cmd.type == SL_CMD_FORGET) {
         forget_host(r, &cmd.host);
         return;

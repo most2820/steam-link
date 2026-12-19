@@ -138,8 +138,8 @@ void sl_ui_layout(sl_ui_model *m) {
                 button(l, 5, 50, 604, 220, 54,
                        r->count ? sl_tr(SL_T_BACK_KEY) : sl_tr(SL_T_EXIT_KEY), SL_BACK, 0, false);
             } else {
-                button(l, 31, 420, 318, 440, 80, sl_tr(SL_T_ENTER_IP), SL_OPEN_MANUAL, 0, false);
-                button(l, 30, 420, 418, 440, 80, sl_tr(SL_T_SHOW_PAIR_CODE), SL_OPEN_REMOTE_PAIR, 0,
+                button(l, 31, 340, 310, 600, 72, sl_tr(SL_T_ENTER_IP), SL_OPEN_MANUAL, 0, false);
+                button(l, 30, 340, 402, 600, 72, sl_tr(SL_T_SHOW_PAIR_CODE), SL_OPEN_REMOTE_PAIR, 0,
                        false);
                 if (!m->cloud_ready)
                     l->controls[l->count - 1].disabled = true;
